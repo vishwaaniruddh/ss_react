@@ -192,5 +192,8 @@ $ogMetaTags = "\n    <!-- Dynamic Open Graph Meta Tags -->\n" .
 // Replace static title in index.html with the OG Meta Tags block
 $html = preg_replace('/<title>.*?<\/title>/', $ogMetaTags, $html);
 
+header('Cache-Control: no-cache, no-store, must-revalidate');
+header('Pragma: no-cache');
+header('Expires: 0');
 echo $html;
 ?>
