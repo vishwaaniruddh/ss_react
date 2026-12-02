@@ -61,7 +61,7 @@ export default function ProductDetails() {
   const productName = parseProductSlugName(slug)
 
   const { trackEvent } = useAnalytics()
-  const isAdmin = useAdminAuth((s) => s.isAdmin)
+  const isAdmin = useAdminAuth((s) => s.canEditProducts)
   const getAdminEditUrl = useAdminAuth((s) => s.getAdminEditUrl)
 
   const { product, isLoading, error, refetch } = useProduct({

@@ -65,7 +65,7 @@ function preflightImage(src) {
 
 export default function ProductCard({ product, onImageInvalid }) {
   const { toggleWishlist, isInWishlist } = useStore()
-  const isAdmin = useAdminAuth((s) => s.isAdmin)
+  const isAdmin = useAdminAuth((s) => s.canEditProducts)
   const getAdminEditUrl = useAdminAuth((s) => s.getAdminEditUrl)
   const wishlisted = isInWishlist(product.id)
 

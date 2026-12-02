@@ -21,6 +21,7 @@ export function getAdminBaseUrl() {
 
 const useAdminAuth = create((set) => ({
   isAdmin: false,
+  canEditProducts: false,
   adminUser: null,
   checked: false,
 
@@ -37,17 +38,18 @@ const useAdminAuth = create((set) => ({
         headers: { Accept: 'application/json' },
       })
       if (!res.ok) {
-        set({ isAdmin: false, adminUser: null, checked: true })
+        set({ isAdmin: false, canEditProducts: false, adminUser: null, checked: true })
         return
       }
       const data = await res.json()
       if (data?.status === 'success' && data?.authenticated === true) {
-        set({ isAdmin: true, adminUser: data.admin || null, checked: true })
+        const canEdit = Boolean(data.admin?.can_edit_products)
+        set({ isAdmin: true, canEditProducts: canEdit, adminUser: data.admin || null, checked: true })
       } else {
-        set({ isAdmin: false, adminUser: null, checked: true })
+        set({ isAdmin: false, canEditProducts: false, adminUser: null, checked: true })
       }
     } catch {
-      set({ isAdmin: false, adminUser: null, checked: true })
+      set({ isAdmin: false, canEditProducts: false, adminUser: null, checked: true })
     }
   },
 
