@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import {
   CalendarRange, ChevronRight, Heart, ShoppingBag,
-  Truck, Shield, RotateCcw, Sparkles, Info,
+  Truck, Shield, RotateCcw, Sparkles, Info, Pencil,
 } from 'lucide-react'
 import SEO from '@/seo/SEO'
 import { breadcrumbSchema, productSchema } from '@/seo/schemas'
@@ -20,6 +20,7 @@ import {
   securityDeposit,
 } from '@/utils/helpers'
 import useStore from '@/store/useStore'
+import useAdminAuth from '@/store/useAdminAuth'
 import useProduct from '@/hooks/useProduct'
 import useProducts from '@/hooks/useProducts'
 import { getLenis } from '@/hooks/useLenis'
@@ -60,6 +61,8 @@ export default function ProductDetails() {
   const productName = parseProductSlugName(slug)
 
   const { trackEvent } = useAnalytics()
+  const isAdmin = useAdminAuth((s) => s.isAdmin)
+  const getAdminEditUrl = useAdminAuth((s) => s.getAdminEditUrl)
 
   const { product, isLoading, error, refetch } = useProduct({
     id: productId,
@@ -115,31 +118,13 @@ export default function ProductDetails() {
     }).catch(() => {}) // Fire and forget — don't block UI
   }, [product?.id, product?.name, product?.type])
 
-  // Recalculate Lenis scroll dimensions and nudge scroll to trigger layout calculations when content mounts
+  // Recalculate Lenis scroll dimensions when content mounts
   useEffect(() => {
     if (!isLoading && product) {
       const lenis = getLenis()
       if (lenis) {
         lenis.resize()
       }
-      
-      const timer = setTimeout(() => {
-        const l = getLenis()
-        if (l) {
-          l.resize()
-          const current = window.scrollY
-          l.scrollTo(current + 1, { immediate: true, force: true })
-          requestAnimationFrame(() => {
-            l.scrollTo(current, { immediate: true, force: true })
-          })
-        } else {
-          const current = window.scrollY
-          window.scrollTo(0, current + 1)
-          window.scrollTo(0, current)
-        }
-      }, 150)
-      
-      return () => clearTimeout(timer)
     }
   }, [isLoading, product?.id])
 
@@ -460,12 +445,30 @@ export default function ProductDetails() {
                 )}
               </p>
 
-              <h1
-                className="heading-md mb-4"
-                style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-ivory)' }}
-              >
-                {product.name}
-              </h1>
+              <div className="flex items-start justify-between gap-4 mb-4">
+                <h1
+                  className="heading-md"
+                  style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-ivory)' }}
+                >
+                  {product.name}
+                </h1>
+                {isAdmin && (
+                  <a
+                    href={getAdminEditUrl(product)}
+                    className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-medium uppercase tracking-[0.08em] shrink-0 transition-all duration-200 hover:scale-105"
+                    style={{
+                      background: 'rgba(15, 23, 42, 0.85)',
+                      border: '1px solid var(--color-gold)',
+                      color: 'var(--color-gold)',
+                      fontFamily: 'var(--font-sans)',
+                    }}
+                    title="Edit product in Admin"
+                  >
+                    <Pencil size={13} />
+                    <span>Edit Product</span>
+                  </a>
+                )}
+              </div>
 
               <div
                 className="flex items-baseline gap-3 mb-2"

@@ -5,6 +5,7 @@ import {
 } from 'lucide-react'
 import { NAV_LINKS } from '@/utils/constants'
 import useStore from '@/store/useStore'
+import useAdminAuth from '@/store/useAdminAuth'
 import useAuth from '@/store/useAuth'
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -248,12 +249,15 @@ export default function Navbar() {
     setMegaMenuOpen(null)
   }, [])
 
+  const isAdmin = useAdminAuth((s) => s.isAdmin)
+
   return (
     <>
       <header
         ref={navRef}
-        className="fixed top-0 left-0 right-0 z-50 transition-all duration-500"
+        className="fixed left-0 right-0 z-50 transition-all duration-500"
         style={{
+          top: isAdmin ? '32px' : '0px',
           backgroundColor: scrolled
             ? 'rgba(10, 10, 10, 0.95)'
             : location.pathname === '/'

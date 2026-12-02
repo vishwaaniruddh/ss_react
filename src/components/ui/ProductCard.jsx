@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Heart, ArrowUpRight } from 'lucide-react'
+import { Heart, ArrowUpRight, Pencil } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import useStore from '@/store/useStore'
+import useAdminAuth from '@/store/useAdminAuth'
 import { formatPrice, productUrl } from '@/utils/helpers'
 import ProductImage, { PRODUCT_PLACEHOLDER, proxyUrl } from '@/components/ui/ProductImage'
 import ComparisonButton from '@/components/ui/ComparisonButton'
@@ -64,6 +65,8 @@ function preflightImage(src) {
 
 export default function ProductCard({ product, onImageInvalid }) {
   const { toggleWishlist, isInWishlist } = useStore()
+  const isAdmin = useAdminAuth((s) => s.isAdmin)
+  const getAdminEditUrl = useAdminAuth((s) => s.getAdminEditUrl)
   const wishlisted = isInWishlist(product.id)
 
   // Stable images array — only recomputes when the product id changes
@@ -173,6 +176,15 @@ export default function ProductCard({ product, onImageInvalid }) {
     setCurrentLoaded(true)
   }, [currentSrc])
 
+  const handleAdminEditClick = useCallback(
+    (e) => {
+      e.preventDefault()
+      e.stopPropagation()
+      window.location.href = getAdminEditUrl(product)
+    },
+    [getAdminEditUrl, product],
+  )
+
   // Don't render the card at all when the image is known-bad.
   if (imageState === 'invalid') return null
 
@@ -181,6 +193,7 @@ export default function ProductCard({ product, onImageInvalid }) {
 
   return (
     <article
+      id={`product-${product.id}`}
       className="group relative transition-transform duration-400 ease-out hover:scale-[1.02]"
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
@@ -259,6 +272,22 @@ export default function ProductCard({ product, onImageInvalid }) {
               <Heart size={16} fill={wishlisted ? 'currentColor' : 'none'} />
             </button>
             <ComparisonButton product={product} variant="icon" size="md" />
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={handleAdminEditClick}
+                className="w-10 h-10 rounded-full flex items-center justify-center backdrop-blur-md transition-all duration-300 cursor-pointer shadow-lg hover:scale-110"
+                style={{
+                  background: 'rgba(15, 23, 42, 0.85)',
+                  border: '1px solid var(--color-gold)',
+                  color: 'var(--color-gold)',
+                }}
+                title="Edit product in Admin"
+                aria-label={`Edit ${product.name} in Admin`}
+              >
+                <Pencil size={15} />
+              </button>
+            )}
           </div>
 
           {/* "View Details" affordance on hover */}
