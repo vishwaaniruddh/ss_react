@@ -1,5 +1,3 @@
-import { motion } from 'framer-motion'
-
 export default function Marquee({
   children,
   speed = 30,
@@ -18,8 +16,8 @@ export default function Marquee({
         WebkitMaskImage: 'linear-gradient(to right, transparent, black 10%, black 90%, transparent)',
       }}
     >
-      <motion.div
-        className={`flex whitespace-nowrap ${pauseOnHover ? 'hover:[animation-play-state:paused]' : ''}`}
+      <div
+        className={`flex whitespace-nowrap will-change-transform ${pauseOnHover ? 'hover:[animation-play-state:paused]' : ''}`}
         style={{
           animation: `marquee ${speed}s linear infinite ${direction === 'right' ? 'reverse' : ''}`,
         }}
@@ -32,7 +30,7 @@ export default function Marquee({
             {item}
           </span>
         ))}
-      </motion.div>
+      </div>
     </div>
   )
 }

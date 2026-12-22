@@ -12,8 +12,8 @@ export default function Testimonials() {
   return (
     <>
       <SEO
-        title="Client Testimonials — Sri Shringaar"
-        description="Read what our happy clients have to say about their experience with Sri Shringaar. Real reviews from real brides and customers."
+        title="Client Testimonials — Sri Shringarr"
+        description="Read what our happy clients have to say about their experience with Sri Shringarr. Real reviews from real brides and customers."
       />
 
       {/* Hero */}

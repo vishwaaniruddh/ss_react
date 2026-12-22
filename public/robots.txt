@@ -1,13 +1,17 @@
 User-agent: *
 Allow: /
+Allow: /API/
 
-# Block private / no-SEO-value pages
+# Block admin and private / no-SEO-value pages
+Disallow: /new_admin/
+Disallow: /pos/
 Disallow: /auth
+Disallow: /login
+Disallow: /register
 Disallow: /cart
 Disallow: /checkout
 Disallow: /account
 Disallow: /wishlist
-
-
+Disallow: /*?days=
 
 Sitemap: https://srishringarr.com/sitemap.xml

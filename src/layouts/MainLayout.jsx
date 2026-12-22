@@ -11,6 +11,8 @@ import useComparisonStore from '@/store/useComparisonStore'
 const SearchOverlay = lazy(() => import('@/components/ui/SearchOverlay'))
 const Toaster = lazy(() => import('@/components/ui/Toaster'))
 const ComparisonBar = lazy(() => import('@/components/ui/ComparisonBar'))
+const FloatingWhatsApp = lazy(() => import('@/components/ui/FloatingWhatsApp'))
+const OfferPopupBanner = lazy(() => import('@/components/ui/OfferPopupBanner'))
 
 export default function MainLayout() {
   const location = useLocation()
@@ -27,6 +29,9 @@ export default function MainLayout() {
     >
       <AdminTopBar />
       <Navbar />
+      <Suspense fallback={null}>
+        <OfferPopupBanner />
+      </Suspense>
       <PageWrapper>
         <div className="flex-1">
           <Outlet />
@@ -48,6 +53,9 @@ export default function MainLayout() {
           <ComparisonBar />
         </Suspense>
       )}
+      <Suspense fallback={null}>
+        <FloatingWhatsApp />
+      </Suspense>
     </div>
   )
 }

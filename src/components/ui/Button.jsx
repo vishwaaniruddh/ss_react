@@ -1,5 +1,4 @@
 import { useRef, useEffect } from 'react'
-import { motion } from 'framer-motion'
 import { Link } from 'react-router-dom'
 import { useReducedMotion } from '@/hooks/useReducedMotion'
 
@@ -103,11 +102,9 @@ export default function Button({
   const linkProps = to ? { to } : href ? { href } : {}
 
   return (
-    <motion.div
+    <div
       ref={ref}
-      className={`inline-block ${className}`}
-      whileHover={{ scale: prefersReducedMotion ? 1 : 1.03 }}
-      whileTap={{ scale: 0.97 }}
+      className={`inline-block transition-transform duration-300 hover:scale-[1.03] active:scale-[0.97] ${className}`}
     >
       <Component
         style={combinedStyle}
@@ -139,6 +136,6 @@ export default function Button({
       >
         {children}
       </Component>
-    </motion.div>
+    </div>
   )
 }

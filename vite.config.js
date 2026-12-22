@@ -32,35 +32,58 @@ export default defineConfig({
       output: {
         manualChunks: (id) => {
           if (id.includes('node_modules')) {
-            if (id.includes('react') || id.includes('react-dom') || id.includes('react-router-dom')) {
-              return 'vendor-react';
+            if (
+              id.includes('react') ||
+              id.includes('react-dom') ||
+              id.includes('react-router-dom') ||
+              id.includes('react-helmet-async') ||
+              id.includes('zustand')
+            ) {
+              return 'vendor-react'
             }
             if (id.includes('swiper')) {
-              return 'vendor-swiper';
+              return 'vendor-swiper'
             }
             if (id.includes('lenis')) {
-              return 'vendor-lenis';
+              return 'vendor-lenis'
             }
             if (id.includes('framer-motion')) {
-              return 'vendor-animation';
+              return 'vendor-animation'
             }
             if (id.includes('gsap') || id.includes('@gsap')) {
-              return 'vendor-gsap';
+              return 'vendor-gsap'
             }
             if (id.includes('three') || id.includes('@react-three')) {
-              return 'vendor-three';
+              return 'vendor-three'
             }
             if (id.includes('lucide-react')) {
-              return 'vendor-icons';
+              return 'vendor-icons'
             }
-            return 'vendor-misc';
+            return 'vendor-misc'
           }
         },
       },
     },
     cssCodeSplit: true,
     sourcemap: false,
-    modulePreload: false,
+    modulePreload: {
+      polyfill: false,
+      resolveDependencies(filename, deps, { hostType }) {
+        if (hostType === 'html') {
+          return deps.filter(
+            (dep) =>
+              !dep.includes('vendor-animation') &&
+              !dep.includes('vendor-lenis') &&
+              !dep.includes('vendor-swiper') &&
+              !dep.includes('BridalShowcase') &&
+              !dep.includes('MarqueeSection') &&
+              !dep.includes('SearchOverlay') &&
+              !dep.includes('Button')
+          )
+        }
+        return deps
+      },
+    },
   },
   server: {
     port: 5174,
@@ -73,7 +96,7 @@ export default defineConfig({
     // VITE_API_BASE_URL (or share the origin) — see src/utils/api.js.
     proxy: {
       '/API/v1': {
-        target: 'http://localhost/ss',
+        target: 'http://127.0.0.1/ss',
         changeOrigin: true,
         secure: false,
       },

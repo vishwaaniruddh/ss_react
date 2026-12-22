@@ -3,10 +3,10 @@ import { Link, useParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import {
   CalendarRange, ChevronRight, Heart, ShoppingBag,
-  Truck, Shield, RotateCcw, Sparkles, Info, Pencil,
+  Truck, Shield, RotateCcw, Sparkles, Info, Pencil, MessageCircle, Video, Ruler,
 } from 'lucide-react'
 import SEO from '@/seo/SEO'
-import { breadcrumbSchema, productSchema } from '@/seo/schemas'
+import { breadcrumbSchema, organizationSchema, productSchema } from '@/seo/schemas'
 import Button from '@/components/ui/Button'
 import SplitText from '@/components/ui/SplitText'
 import ProductCard from '@/components/ui/ProductCard'
@@ -23,11 +23,13 @@ import useStore from '@/store/useStore'
 import useAdminAuth from '@/store/useAdminAuth'
 import useProduct from '@/hooks/useProduct'
 import useProducts from '@/hooks/useProducts'
+import useStorefrontConfig, { buildWhatsAppHref, formatProductWhatsAppMessage } from '@/hooks/useStorefrontConfig'
 import { getLenis } from '@/hooks/useLenis'
 import { useAnalytics } from '@/hooks/useAnalytics'
+import { trackAddToCart, trackViewItem, trackWhatsAppClick } from '@/utils/analyticsTracking'
 import { staggerContainer, staggerItem } from '@/animations/variants'
 
-const SITE_ORIGIN = 'https://srishringaar.com'
+const SITE_ORIGIN = 'https://srishringarr.com'
 const DEFAULT_DURATION = 3 // days — matches legacy default and the rent_price contract
 
 /**
@@ -38,21 +40,26 @@ const DEFAULT_DURATION = 3 // days — matches legacy default and the rent_price
 const BASE_RENTAL_DAYS = 3
 
 // Rental booking constraints — applied uniformly across the page.
-const LEAD_TIME_DAYS = 7   // earliest pickup is 7 days from today
+const LEAD_TIME_DAYS = 7   // earliest standard pickup is 7 days from today
+const EXPRESS_LEAD_TIME_DAYS = 2 // earliest Mumbai studio express pickup is 48 hours
 const MIN_RENTAL_DAYS = 3
 const MAX_RENTAL_DAYS = 7
 const MAX_LOOKAHEAD_DAYS = 180
 
-/**
- * Stub for booked-date lookups. Wire this to the real availability API
- * when it lands — for now we assume nothing is booked.
- *
- * @param {Date} _date
- * @param {object} _product
- * @returns {boolean}
- */
-function isDateBooked(_date, _product) {
-  return false
+function toIsoDate(d) {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+function isDateBooked(date, product) {
+  const ranges = product?.bookedRanges
+  if (!Array.isArray(ranges) || ranges.length === 0 || !(date instanceof Date)) {
+    return false
+  }
+  const iso = toIsoDate(date)
+  return ranges.some((r) => r?.start && r?.end && iso >= r.start && iso <= r.end)
 }
 
 export default function ProductDetails() {
@@ -61,6 +68,7 @@ export default function ProductDetails() {
   const productName = parseProductSlugName(slug)
 
   const { trackEvent } = useAnalytics()
+  const { settings: storefrontSettings } = useStorefrontConfig()
   const isAdmin = useAdminAuth((s) => s.canEditProducts)
   const getAdminEditUrl = useAdminAuth((s) => s.getAdminEditUrl)
 
@@ -73,6 +81,11 @@ export default function ProductDetails() {
   const [activeImage, setActiveImage] = useState(0)
   const [selectedDuration, setSelectedDuration] = useState(DEFAULT_DURATION)
   const [orderMode, setOrderMode] = useState('rent') // 'rent' | 'buy'
+  const [selectedSize, setSelectedSize] = useState('M (36)')
+  const [showSizeGuide, setShowSizeGuide] = useState(false)
+  const [customFit, setCustomFit] = useState({ bust: '', waist: '', lengthNote: '' })
+  const [mumbaiExpress, setMumbaiExpress] = useState(false)
+  const effectiveLeadDays = mumbaiExpress ? EXPRESS_LEAD_TIME_DAYS : LEAD_TIME_DAYS
 
   const [dateRange, setDateRange] = useState(() => {
     // Default pickup is the earliest allowed date (today + lead time), with
@@ -85,7 +98,7 @@ export default function ProductDetails() {
   const { addToCart, toggleWishlist, isInWishlist } = useStore()
   const showToast = useStore((s) => s.showToast)
 
-  // Reset thumbnail selection and default order mode when the underlying product changes
+  // Reset thumbnail selection, default order mode, and size when product changes
   useEffect(() => {
     setActiveImage(0)
     if (product) {
@@ -95,12 +108,20 @@ export default function ProductDetails() {
       } else {
         setOrderMode('rent')
       }
+      const rawSz = String(product.size_avail || '').trim()
+      if (rawSz && rawSz.toLowerCase() !== 'na') {
+        setSelectedSize(rawSz)
+      } else {
+        setSelectedSize('M (36)')
+      }
+      setCustomFit({ bust: '', waist: '', lengthNote: '' })
     }
-  }, [product?.id, product?.availability])
+  }, [product?.id, product?.availability, product?.size_avail])
 
-  // Track product view
+  // Track product view (backend analytics + GA4/Meta Pixel)
   useEffect(() => {
     if (!product?.id) return
+    trackViewItem(product)
     const params = new URLSearchParams(window.location.search)
     fetch(`/API/v1/track-view.php`, {
       method: 'POST',
@@ -208,8 +229,18 @@ export default function ProductDetails() {
   const handleDurationChange = (days) => {
     if (days < MIN_RENTAL_DAYS || days > MAX_RENTAL_DAYS) return
     setSelectedDuration(days)
-    const start = dateRange.start || addDays(new Date(), LEAD_TIME_DAYS)
+    const start = dateRange.start || addDays(new Date(), effectiveLeadDays)
     setDateRange({ start, end: addDays(start, days - 1) })
+  }
+
+  const toggleMumbaiExpress = (checked) => {
+    setMumbaiExpress(checked)
+    const lead = checked ? EXPRESS_LEAD_TIME_DAYS : LEAD_TIME_DAYS
+    const minStart = addDays(new Date(), lead)
+    if (!dateRange.start || checked || dateRange.start < minStart) {
+      const days = selectedDuration || DEFAULT_DURATION
+      setDateRange({ start: minStart, end: addDays(minStart, days - 1) })
+    }
   }
 
   const handleAddToBag = () => {
@@ -221,9 +252,17 @@ export default function ProductDetails() {
       showToast(issue, { type: 'error' })
       return
     }
+    const sizeMeta = product.type === 'garments'
+      ? {
+          selectedSize,
+          customFit: selectedSize === 'Custom Fit' ? customFit : null,
+        }
+      : {}
+
     addToCart(
       {
         ...product,
+        ...sizeMeta,
         orderType: 'rent',
         rental: {
           days: actualDays,
@@ -238,6 +277,7 @@ export default function ProductDetails() {
       },
       1
     )
+    trackAddToCart(product, { orderType: 'rent', price: rentTotalValue, days: actualDays })
     trackEvent('cart_add', {
       targetId: product.id,
       targetType: product.type,
@@ -251,9 +291,17 @@ export default function ProductDetails() {
   }
 
   const handleBuyNow = () => {
+    const sizeMeta = product.type === 'garments'
+      ? {
+          selectedSize,
+          customFit: selectedSize === 'Custom Fit' ? customFit : null,
+        }
+      : {}
+
     addToCart(
       {
         ...product,
+        ...sizeMeta,
         orderType: 'purchase',
         rental: null,
         // Use sale price for purchase
@@ -261,6 +309,8 @@ export default function ProductDetails() {
       },
       1
     )
+    const purchasePrice = product.salePrice ?? product.mrp ?? product.price
+    trackAddToCart(product, { orderType: 'purchase', price: purchasePrice, days: 0 })
     trackEvent('cart_add', {
       targetId: product.id,
       targetType: product.type,
@@ -281,11 +331,19 @@ export default function ProductDetails() {
   return (
     <>
       <SEO
-        title={`${product.name} — Rent ${displayCategory}`}
-        description={product.description || `Rent ${product.name} from Sri Shringaar's heritage atelier.`}
-        keywords={[product.name, displayCategory, product.code, 'rent jewellery', 'bridal rental']
-          .filter(Boolean)
-          .join(', ')}
+        title={product.metaTitle || `${product.name} — Rent & Buy ${displayCategory}`}
+        description={
+          product.metaDescription ||
+          product.shortDesc ||
+          product.description ||
+          `Rent or buy ${product.name} from Sri Shringarr's Mumbai bridal atelier.`
+        }
+        keywords={
+          product.metaKeywords ||
+          [product.name, displayCategory, product.code, 'rent jewellery', 'bridal rental']
+            .filter(Boolean)
+            .join(', ')
+        }
         image={primaryImage}
         canonical={canonicalUrl}
         type="product"
@@ -294,11 +352,12 @@ export default function ProductDetails() {
             {
               ...product,
               category: displayCategory,
-              description: product.description || product.name,
+              description: product.metaDescription || product.shortDesc || product.description || product.name,
             },
             { canonicalUrl }
           ),
           breadcrumbSchema(breadcrumbs),
+          organizationSchema(),
         ]}
       />
 
@@ -545,6 +604,107 @@ export default function ProductDetails() {
                 </div>
               )}
 
+              {/* Size & Custom Fitting selector for Bridal Garments */}
+              {product.type === 'garments' && (
+                <div className="mb-6">
+                  <div className="flex items-center justify-between mb-2.5">
+                    <p className="label-text flex items-center gap-2" style={{ color: 'var(--color-ivory-muted)' }}>
+                      <Ruler size={14} /> Select Size / Fitting
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setShowSizeGuide((v) => !v)}
+                      className="text-[11px] underline cursor-pointer"
+                      style={{ color: 'var(--color-gold)' }}
+                    >
+                      {showSizeGuide ? 'Hide Size Guide' : 'Size Guide'}
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {(() => {
+                      const base = ['S (34)', 'M (36)', 'L (38)', 'XL (40)', 'Custom Fit']
+                      const rawSz = String(product.size_avail || '').trim()
+                      const opts = rawSz && rawSz.toLowerCase() !== 'na' && !base.includes(rawSz)
+                        ? [rawSz, ...base]
+                        : base
+                      return opts.map((sz) => {
+                        const active = selectedSize === sz
+                        return (
+                          <button
+                            key={sz}
+                            type="button"
+                            onClick={() => setSelectedSize(sz)}
+                            className="px-3.5 py-2 rounded-lg text-xs transition-all cursor-pointer"
+                            style={{
+                              fontFamily: 'var(--font-sans)',
+                              background: active ? 'var(--color-gold)' : 'transparent',
+                              color: active ? 'var(--color-obsidian)' : 'var(--color-ivory-muted)',
+                              border: `1px solid ${active ? 'var(--color-gold)' : 'rgba(201, 169, 110, 0.2)'}`,
+                              fontWeight: active ? 600 : 400,
+                            }}
+                          >
+                            {sz}
+                          </button>
+                        )
+                      })
+                    })()}
+                  </div>
+
+                  {showSizeGuide && (
+                    <div
+                      className="mt-3 rounded-xl p-3.5 text-[11px]"
+                      style={{
+                        background: 'rgba(10, 10, 10, 0.45)',
+                        border: '1px solid rgba(201, 169, 110, 0.2)',
+                        color: 'var(--color-ivory-muted)',
+                      }}
+                    >
+                      <p className="font-semibold mb-1.5" style={{ color: 'var(--color-gold)' }}>
+                        Standard Indian Couture Size Chart (Inches)
+                      </p>
+                      <p>S (34): Bust 34&quot; · Waist 28&quot; | M (36): Bust 36&quot; · Waist 30&quot;</p>
+                      <p>L (38): Bust 38&quot; · Waist 32&quot; | XL (40): Bust 40&quot; · Waist 34&quot;</p>
+                      <p className="mt-1 opacity-80">Complimentary minor alterations are included on all rentals.</p>
+                    </div>
+                  )}
+
+                  {selectedSize === 'Custom Fit' && (
+                    <div
+                      className="mt-3 grid grid-cols-3 gap-2 rounded-xl p-3"
+                      style={{
+                        background: 'rgba(201, 169, 110, 0.06)',
+                        border: '1px solid rgba(201, 169, 110, 0.2)',
+                      }}
+                    >
+                      <input
+                        type="text"
+                        placeholder='Bust (e.g. 36")'
+                        value={customFit.bust}
+                        onChange={(e) => setCustomFit((f) => ({ ...f, bust: e.target.value }))}
+                        className="px-2.5 py-2 rounded text-xs outline-none"
+                        style={{ background: 'rgba(10,10,10,0.45)', border: '1px solid rgba(201,169,110,0.2)', color: 'var(--color-ivory)' }}
+                      />
+                      <input
+                        type="text"
+                        placeholder='Waist (e.g. 30")'
+                        value={customFit.waist}
+                        onChange={(e) => setCustomFit((f) => ({ ...f, waist: e.target.value }))}
+                        className="px-2.5 py-2 rounded text-xs outline-none"
+                        style={{ background: 'rgba(10,10,10,0.45)', border: '1px solid rgba(201,169,110,0.2)', color: 'var(--color-ivory)' }}
+                      />
+                      <input
+                        type="text"
+                        placeholder="Height / Note"
+                        value={customFit.lengthNote}
+                        onChange={(e) => setCustomFit((f) => ({ ...f, lengthNote: e.target.value }))}
+                        className="px-2.5 py-2 rounded text-xs outline-none"
+                        style={{ background: 'rgba(10,10,10,0.45)', border: '1px solid rgba(201,169,110,0.2)', color: 'var(--color-ivory)' }}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
               {orderMode === 'rent' ? (
                 <>
                   <div className="mb-6">
@@ -583,18 +743,50 @@ export default function ProductDetails() {
                     <DateRangePicker
                       value={dateRange}
                       onChange={handleDateChange}
-                      minDate={addDays(new Date(), LEAD_TIME_DAYS)}
+                      minDate={addDays(new Date(), effectiveLeadDays)}
                       maxDate={addDays(new Date(), MAX_LOOKAHEAD_DAYS)}
                       isDateDisabled={(d) => isDateBooked(d, product)}
                       validateRange={validateRange}
                       onInvalid={(message) => showToast(message, { type: 'error' })}
                     />
+                    <label
+                      className="mt-2.5 inline-flex items-center gap-2 text-xs cursor-pointer select-none"
+                      style={{ color: 'var(--color-ivory)', fontFamily: 'var(--font-sans)' }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={mumbaiExpress}
+                        onChange={(e) => toggleMumbaiExpress(e.target.checked)}
+                        className="accent-[#C9A96E]"
+                      />
+                      <span>
+                        <strong>Mumbai Express Pickup (48-hr notice)</strong>{' '}
+                        <span style={{ color: 'var(--color-ivory-muted)' }}>— Studio / Mumbai local orders</span>
+                      </span>
+                    </label>
+                    {Array.isArray(product.bookedRanges) && product.bookedRanges.length > 0 && (
+                      <p className="mt-1.5 text-[0.7rem]" style={{ color: 'var(--color-gold)' }}>
+                        Live calendar active: {product.bookedRanges.length} existing reservation(s) automatically blocked.
+                      </p>
+                    )}
                     <p
-                      className="mt-2 text-[0.7rem] tracking-[0.04em]"
+                      className="mt-1.5 text-[0.7rem] tracking-[0.04em]"
                       style={{ color: 'var(--color-ivory-muted)', fontFamily: 'var(--font-sans)' }}
                     >
-                      Earliest pickup is {LEAD_TIME_DAYS} days from today. Rentals
-                      run {MIN_RENTAL_DAYS}–{MAX_RENTAL_DAYS} days.
+                      Earliest online pickup is {effectiveLeadDays} days from today ({MIN_RENTAL_DAYS}–{MAX_RENTAL_DAYS} days).{' '}
+                      <a
+                        href={buildWhatsAppHref(
+                          storefrontSettings.whatsapp_number,
+                          `Hi Sri Shringarr! My event is within ${effectiveLeadDays} days. Is "${product.name}" (SKU: ${product.code || product.id}) available for express booking? ${canonicalUrl}`,
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => trackWhatsAppClick('urgent_booking', product)}
+                        className="underline"
+                        style={{ color: 'var(--color-gold)' }}
+                      >
+                        Need it sooner? WhatsApp us
+                      </a>
                     </p>
                   </div>
 
@@ -689,7 +881,7 @@ export default function ProductDetails() {
                   </div>
 
                   {/* Comparison Button */}
-                  <div className="mb-10">
+                  <div className="mb-6">
                     <ComparisonButton product={product} variant="button" size="md" className="w-full" />
                   </div>
                 </>
@@ -726,7 +918,7 @@ export default function ProductDetails() {
                     )}
                   </div>
 
-                  <div className="flex gap-4 mb-10">
+                  <div className="flex gap-4 mb-6">
                     <Button
                       variant="primary"
                       size="lg"
@@ -761,9 +953,61 @@ export default function ProductDetails() {
                 </>
               )}
 
+              {/* Direct Concierge Actions: WhatsApp Inquiry + Studio/Video Trial */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-8">
+                <a
+                  href={buildWhatsAppHref(
+                    storefrontSettings.whatsapp_number,
+                    formatProductWhatsAppMessage(storefrontSettings.whatsapp_product_message, {
+                      product,
+                      priceLabel: formatPrice(
+                        orderMode === 'buy'
+                          ? (product.salePrice ?? product.mrp ?? product.price)
+                          : rentTotalValue,
+                      ),
+                      mode: orderMode,
+                      days: actualDays,
+                      url: canonicalUrl,
+                    }),
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => trackWhatsAppClick('product_inquiry', product)}
+                  id="product-whatsapp-inquiry"
+                  className="inline-flex items-center justify-center gap-2 py-3 px-4 rounded-lg text-xs font-semibold tracking-[0.08em] uppercase transition-opacity hover:opacity-90"
+                  style={{
+                    background: '#16a34a',
+                    color: '#ffffff',
+                    fontFamily: 'var(--font-sans)',
+                  }}
+                >
+                  <MessageCircle size={15} />
+                  <span>{storefrontSettings.whatsapp_btn_label || 'Inquire on WhatsApp'}</span>
+                </a>
+                <a
+                  href={buildWhatsAppHref(
+                    storefrontSettings.whatsapp_number,
+                    `Hi Sri Shringarr! I would like to book a Mumbai Studio Trial / Video Call to see "${product.name}" (SKU: ${product.code || product.id}). Link: ${canonicalUrl}`,
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => trackWhatsAppClick('studio_trial_video_call', product)}
+                  id="product-book-trial"
+                  className="inline-flex items-center justify-center gap-2 py-3 px-4 rounded-lg text-xs font-medium tracking-[0.08em] uppercase transition-colors"
+                  style={{
+                    border: '1px solid rgba(201, 169, 110, 0.35)',
+                    color: 'var(--color-gold)',
+                    fontFamily: 'var(--font-sans)',
+                  }}
+                >
+                  <Video size={15} />
+                  <span>Book Trial / Video Call</span>
+                </a>
+              </div>
+
               <ul className="grid grid-cols-3 gap-4 list-none">
                 {[
-                  { icon: Truck, label: 'Doorstep Delivery', sub: 'Free above ₹50,000' },
+                  { icon: Truck, label: 'Pan-India Delivery', sub: 'Dispatched in 1–2 days' },
                   { icon: Shield, label: 'Sanitised', sub: 'Cleaned before dispatch' },
                   { icon: RotateCcw, label: 'Easy Returns', sub: 'Pickup arranged' },
                 ].map(({ icon: Icon, label, sub }) => (
@@ -843,23 +1087,124 @@ export default function ProductDetails() {
         </section>
       )}
 
+      {/* Complete the Look — cross-sell Jewellery on Garments & vice versa */}
+      <CompleteTheLook product={product} />
+
       {/* You May Also Like — same-collection recommendations from the API */}
       <RelatedProducts product={product} />
     </>
   )
 }
 
-/* ────────────────────────────────────────────────────────────────────────────
- * RelatedProducts
- *
- * Strategy:
- *   - Jewellery uses `category=jewel_child:<cat_id>` for sibling lookups.
- *   - Garments reuse the listing filter `category=garment:<cat_id>`.
- *
- * We exclude the current product, slice the first 4, and skip the section
- * entirely when we can't form a query (missing cat_id) or there's nothing
- * else in the collection to show.
- * ──────────────────────────────────────────────────────────────────────────── */
+function ProductGridShowcase({ title, subtitle, bg = 'var(--color-charcoal)', items, isLoading, hiddenIds, onImageInvalid }) {
+  if (!isLoading && items.length === 0) return null
+  return (
+    <section
+      className="pt-20 pb-20"
+      style={{ background: bg, borderTop: '1px solid rgba(201, 169, 110, 0.08)' }}
+    >
+      <div className="container-luxury">
+        <div className="text-center mb-12">
+          <SplitText
+            as="h2"
+            className="heading-md mb-3"
+            style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-ivory)' }}
+          >
+            {title}
+          </SplitText>
+          <p
+            className="body-lg max-w-xl ml-auto mr-auto"
+            style={{ color: 'var(--color-ivory-muted)' }}
+          >
+            {subtitle}
+          </p>
+        </div>
+
+        {isLoading ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8" aria-busy="true" aria-live="polite">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <RelatedSkeleton key={i} />
+            ))}
+          </div>
+        ) : (
+          <motion.div
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8"
+            variants={staggerContainer}
+            initial="initial"
+            whileInView="animate"
+            viewport={{ once: true }}
+          >
+            {items.map((p, i) => (
+              <motion.div key={p.id} variants={staggerItem} style={{ display: hiddenIds.has(p.id) ? 'none' : undefined }}>
+                <ProductCard product={p} index={i} onImageInvalid={onImageInvalid} />
+              </motion.div>
+            ))}
+          </motion.div>
+        )}
+      </div>
+    </section>
+  )
+}
+
+function CompleteTheLook({ product }) {
+  const [hiddenIds, setHiddenIds] = useState(new Set())
+  const handleImageInvalid = useCallback((id) => {
+    setHiddenIds((prev) => {
+      const next = new Set(prev)
+      next.add(id)
+      return next
+    })
+  }, [])
+
+  const isGarment = product?.type === 'garments'
+  const targetType = isGarment ? 'jewellery' : 'garments'
+  const primaryColor = Array.isArray(product?.colors) && product.colors.length > 0 ? product.colors[0] : ''
+
+  const { items: colorMatched, isLoading: loadingColor } = useProducts({
+    type: targetType,
+    color: primaryColor || undefined,
+    page: 1,
+    sort: 'sku_desc',
+    enabled: Boolean(product?.id && primaryColor),
+  })
+
+  const { items: fallbackItems, isLoading: loadingFallback } = useProducts({
+    type: targetType,
+    category: isGarment ? 'jewel_child:3' : undefined, // Kundan necklaces pair best with bridal outfits
+    page: 1,
+    sort: 'sku_desc',
+    enabled: Boolean(product?.id && (!primaryColor || (!loadingColor && colorMatched.length < 4))),
+  })
+
+  const combined = useMemo(() => {
+    const out = []
+    const seen = new Set([String(product?.id)])
+    for (const item of [...colorMatched, ...fallbackItems]) {
+      if (!item?.id || seen.has(String(item.id))) continue
+      seen.add(String(item.id))
+      out.push(item)
+      if (out.length >= 4) break
+    }
+    return out
+  }, [colorMatched, fallbackItems, product?.id])
+
+  return (
+    <ProductGridShowcase
+      title={isGarment ? 'Complete Your Bridal Look' : 'Style With Designer Couture'}
+      subtitle={
+        isGarment
+          ? 'Pair this outfit with handcrafted Kundan, Polki & statement jewellery.'
+          : 'Pair this jewellery with a custom-fitted bridal lehenga or evening gown.'
+      }
+      bg="var(--color-obsidian)"
+      items={combined}
+      isLoading={loadingColor || (combined.length === 0 && loadingFallback)}
+      hiddenIds={hiddenIds}
+      onImageInvalid={handleImageInvalid}
+    />
+  )
+}
+
 function RelatedProducts({ product }) {
   const [hiddenIds, setHiddenIds] = useState(new Set())
 
@@ -886,64 +1231,18 @@ function RelatedProducts({ product }) {
 
   if (!categoryQuery || error) return null
 
-  // Drop the current product and cap to four cards
   const related = items.filter((p) => String(p.id) !== String(product.id)).slice(0, 4)
 
-  // Only show skeletons on the very first load — once we know there's nothing
-  // to recommend, we hide the section entirely instead of rendering an empty
-  // grid that would feel like a UI bug.
-  if (!isLoading && related.length === 0) return null
-
   return (
-    <section
-      className="pt-20 pb-20"
-      style={{ background: 'var(--color-charcoal)' }}
-      aria-labelledby="related-heading"
-    >
-      <div className="container-luxury">
-        <div className="text-center mb-12">
-          <SplitText
-            as="h2"
-            className="heading-md mb-3"
-            style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-ivory)' }}
-          >
-            You May Also Like
-          </SplitText>
-          <p
-            className="body-lg max-w-xl ml-auto mr-auto"
-            style={{ color: 'var(--color-ivory-muted)' }}
-          >
-            Discover more pieces from this collection that complement your selection perfectly.
-          </p>
-        </div>
-
-        {isLoading ? (
-          <div
-            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8"
-            aria-busy="true"
-            aria-live="polite"
-          >
-            {Array.from({ length: 4 }).map((_, i) => (
-              <RelatedSkeleton key={i} />
-            ))}
-          </div>
-        ) : (
-          <motion.div
-            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8"
-            variants={staggerContainer}
-            initial="initial"
-            whileInView="animate"
-            viewport={{ once: true }}
-          >
-            {related.map((p, i) => (
-              <motion.div key={p.id} variants={staggerItem} style={{ display: hiddenIds.has(p.id) ? 'none' : undefined }}>
-                <ProductCard product={p} index={i} onImageInvalid={handleImageInvalid} />
-              </motion.div>
-            ))}
-          </motion.div>
-        )}
-      </div>
-    </section>
+    <ProductGridShowcase
+      title="You May Also Like"
+      subtitle="Discover more pieces from this collection that complement your selection perfectly."
+      bg="var(--color-charcoal)"
+      items={related}
+      isLoading={isLoading}
+      hiddenIds={hiddenIds}
+      onImageInvalid={handleImageInvalid}
+    />
   )
 }
 

@@ -29,10 +29,26 @@ export default function useProductSearch({
 } = {}) {
   const [items, setItems] = useState([])
   const [pagination, setPagination] = useState(null)
+  const [meta, setMeta] = useState(null)
+  const [popularSearches, setPopularSearches] = useState([])
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState(null)
 
   const controllerRef = useRef(null)
+
+  // Fetch live trending searches once when overlay opens on empty query
+  useEffect(() => {
+    if (!enabled || popularSearches.length > 0) return
+    const ctrl = new AbortController()
+    searchProducts({ query: '', limit: 1, mode: 'suggest', signal: ctrl.signal })
+      .then((res) => {
+        if (Array.isArray(res?.meta?.popular_searches) && res.meta.popular_searches.length > 0) {
+          setPopularSearches(res.meta.popular_searches)
+        }
+      })
+      .catch(() => {})
+    return () => ctrl.abort()
+  }, [enabled, popularSearches.length])
 
   useEffect(() => {
     const trimmed = (query || '').trim()
@@ -42,6 +58,7 @@ export default function useProductSearch({
       controllerRef.current?.abort()
       setItems([])
       setPagination(null)
+      setMeta(null)
       setIsLoading(false)
       setError(null)
       return undefined
@@ -57,17 +74,19 @@ export default function useProductSearch({
       const controller = new AbortController()
       controllerRef.current = controller
 
-      searchProducts({ query: trimmed, limit, signal: controller.signal })
+      searchProducts({ query: trimmed, limit, mode: 'suggest', signal: controller.signal })
         .then((result) => {
           if (cancelled) return
           setItems(result.items)
           setPagination(result.pagination)
+          setMeta(result.meta || null)
         })
         .catch((err) => {
           if (cancelled || err?.name === 'AbortError') return
           setError(err)
           setItems([])
           setPagination(null)
+          setMeta(null)
         })
         .finally(() => {
           if (!cancelled) setIsLoading(false)
@@ -81,5 +100,5 @@ export default function useProductSearch({
     }
   }, [query, limit, debounceMs, enabled])
 
-  return { items, pagination, isLoading, error }
+  return { items, pagination, meta, popularSearches, isLoading, error }
 }

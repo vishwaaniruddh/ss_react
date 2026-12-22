@@ -1,7 +1,5 @@
 import { Link } from 'react-router-dom'
-import { motion } from 'framer-motion'
 import { MapPin, Phone, Mail } from 'lucide-react'
-import { staggerContainer, staggerItem, fadeInUp } from '@/animations/variants'
 import { getLenis } from '@/hooks/useLenis'
 import { useState } from 'react'
 import { API_BASE_URL } from '@/utils/api'
@@ -21,8 +19,11 @@ const footerLinks = {
     { label: 'Custom Orders', path: '/contact' },
   ],
   Support: [
+    { label: 'Bridal Blog', path: '/blogs' },
     { label: 'FAQs', path: '/faq' },
-    { label: 'Client Diary', path: '/client-diary' },
+    { label: 'Shipping Policy', path: '/shipping-policy' },
+    { label: 'Return & Refund Policy', path: '/return-policy' },
+    { label: 'Privacy Policy', path: '/privacy-policy' },
     { label: 'Terms of Service', path: '/terms' },
     { label: 'Contact Us', path: '/contact' },
   ],
@@ -116,12 +117,8 @@ export default function Footer() {
 
       {/* Newsletter */}
       <div className="container-luxury pt-14 pb-8">
-        <motion.div
+        <div
           className="glass rounded-2xl px-6 md:px-12 py-9 md:py-10 flex flex-col items-center text-center relative overflow-hidden border border-gold/15"
-          initial="initial"
-          whileInView="animate"
-          viewport={{ once: true, margin: '-50px' }}
-          variants={fadeInUp}
         >
           <div className="absolute -top-32 -left-32 w-64 h-64 rounded-full bg-gold/5 blur-3xl pointer-events-none" />
           <div className="absolute -bottom-32 -right-32 w-64 h-64 rounded-full bg-gold/5 blur-3xl pointer-events-none" />
@@ -165,10 +162,10 @@ export default function Footer() {
               className="flex-1 px-5 py-3 rounded-full text-sm outline-none transition-all duration-300 border border-gold/20 focus:border-gold/60 focus:ring-1 focus:ring-gold/30 text-ivory placeholder-ivory/40 bg-black/40"
               id="newsletter-email"
             />
-            <motion.button
+            <button
               type="submit"
               disabled={submitting}
-              className="px-7 py-3 rounded-full text-[11px] font-semibold tracking-[0.18em] uppercase transition-all duration-500 cursor-pointer shadow-lg hover:shadow-gold/10 disabled:opacity-60"
+              className="px-7 py-3 rounded-full text-[11px] font-semibold tracking-[0.18em] uppercase transition-all duration-300 hover:scale-[1.03] active:scale-[0.97] cursor-pointer shadow-lg hover:shadow-gold/10 disabled:opacity-60"
               style={{
                 background: subscribed
                   ? 'linear-gradient(135deg, #4ade80, #22c55e)'
@@ -176,12 +173,10 @@ export default function Footer() {
                 color: 'var(--color-obsidian)',
                 fontFamily: 'var(--font-sans)',
               }}
-              whileHover={{ scale: 1.03, y: -1 }}
-              whileTap={{ scale: 0.97 }}
               id="newsletter-submit"
             >
               {submitting ? '...' : subscribed ? '✓ Subscribed' : 'Subscribe'}
-            </motion.button>
+            </button>
           </form>
           {error && (
             <p className="text-xs mt-2" style={{ color: '#ef4444' }}>{error}</p>
@@ -191,22 +186,18 @@ export default function Footer() {
               Check your inbox — we sent you a welcome email.
             </p>
           )}
-        </motion.div>
+        </div>
       </div>
 
       <div className="luxury-divider" style={{ opacity: 0.2 }} />
 
       {/* Footer body */}
       <div className="container-luxury pt-14 pb-8">
-        <motion.div
+        <div
           className="grid grid-cols-2 md:grid-cols-4 gap-x-6 gap-y-10"
-          variants={staggerContainer}
-          initial="initial"
-          whileInView="animate"
-          viewport={{ once: true, margin: '-50px' }}
         >
           {/* Brand */}
-          <motion.div variants={staggerItem} className="col-span-2 md:col-span-1">
+          <div className="col-span-2 md:col-span-1">
             <Link to="/" className="inline-block mb-4">
               <span
                 className="text-lg tracking-[0.18em] block"
@@ -269,11 +260,11 @@ export default function Footer() {
                 </a>
               ))}
             </div>
-          </motion.div>
+          </div>
 
           {/* Link columns */}
           {Object.entries(footerLinks).map(([title, links]) => (
-            <motion.div key={title} variants={staggerItem}>
+            <div key={title}>
               <h4
                 className="text-[10px] font-semibold tracking-[0.22em] uppercase mb-4"
                 style={{ fontFamily: 'var(--font-sans)', color: 'var(--color-gold)' }}
@@ -294,9 +285,9 @@ export default function Footer() {
                   </li>
                 ))}
               </ul>
-            </motion.div>
+            </div>
           ))}
-        </motion.div>
+        </div>
 
         {/* Bottom bar */}
         <div

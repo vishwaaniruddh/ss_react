@@ -56,7 +56,7 @@ export default function Account() {
 
   return (
     <>
-      <SEO title="My Account — Sri Shringaar" description="Manage your profile, orders and addresses." />
+      <SEO title="My Account — Sri Shringarr" description="Manage your profile, orders and addresses." />
 
       <section className="pt-28 pb-20 min-h-screen" style={{ background: 'var(--color-obsidian)' }}>
         <div className="container-luxury">

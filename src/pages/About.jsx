@@ -121,13 +121,13 @@ export default function About() {
             We promise to offer exclusive pieces that you will cherish for the rest of your life.
           </motion.p>
           <motion.div className="flex flex-col sm:flex-row gap-4 justify-center items-center" {...fadeInUp}>
-            <a href="tel:09324243011" className="btn-primary" style={{ textDecoration: 'none' }}>
+            <a href="tel:+917400413163" className="btn-primary" style={{ textDecoration: 'none' }}>
+              Call: +91 74004 13163
+            </a>
+            <a href="tel:09324243011" className="btn-outline" style={{ textDecoration: 'none' }}>
               Call: 093242 43011
             </a>
-            <a href="tel:7400413163" className="btn-outline" style={{ textDecoration: 'none' }}>
-              Call: 74004 13163
-            </a>
-            <a href="mailto:rajanipodar@gmail.com" className="btn-outline" style={{ textDecoration: 'none' }}>
+            <a href="mailto:support@srishringarr.com" className="btn-outline" style={{ textDecoration: 'none' }}>
               Email Us
             </a>
           </motion.div>

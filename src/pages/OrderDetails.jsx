@@ -72,7 +72,7 @@ export default function OrderDetails() {
   return (
     <>
       <SEO 
-        title={`Order ${order.orderNumber} — Sri Shringaar`} 
+        title={`Order ${order.orderNumber} — Sri Shringarr`} 
         description="View your order details and status." 
       />
 

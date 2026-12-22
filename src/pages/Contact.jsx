@@ -16,8 +16,8 @@ const STUDIO_ADDRESS_LINES = [
 ]
 
 const PHONES = [
-  { display: '+91 93242 43011', tel: '+919324243011' },
   { display: '+91 74004 13163', tel: '+917400413163' },
+  { display: '+91 93242 43011', tel: '+919324243011' },
 ]
 
 const EMAIL = 'support@srishringarr.com'
@@ -290,10 +290,10 @@ export default function Contact() {
                     Studio Hours
                   </p>
                   <p className="body-sm" style={{ color: 'var(--color-ivory-muted)' }}>
-                    Mon – Sat: 11:00 AM – 8:00 PM
+                    Tue – Sun: 11:00 AM – 8:00 PM
                   </p>
                   <p className="body-sm" style={{ color: 'var(--color-ivory-muted)' }}>
-                    Sunday: By Appointment
+                    Monday: Closed
                   </p>
                 </div>
               </motion.div>

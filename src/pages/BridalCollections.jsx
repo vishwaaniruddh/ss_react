@@ -1,9 +1,14 @@
 import { useMemo, useState, useCallback } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { ChevronRight as ChevronCrumb } from 'lucide-react'
 import SEO from '@/seo/SEO'
+import { breadcrumbSchema, collectionSchema, faqSchema } from '@/seo/schemas'
 import ProductCard from '@/components/ui/ProductCard'
 import InfiniteScrollSentinel from '@/components/ui/InfiniteScrollSentinel'
+import CrawlablePagination from '@/components/ui/CrawlablePagination'
+import CategorySeoSection from '@/components/ui/CategorySeoSection'
+import { getCategorySeoContent } from '@/data/categorySeoData'
+import useRouteSeoMeta from '@/hooks/useRouteSeoMeta'
 import { PRODUCT_SORT_OPTIONS } from '@/utils/api'
 import {
   BRIDAL_CATEGORIES,
@@ -30,6 +35,9 @@ function useResolvedBridalCategory() {
 }
 
 export default function BridalCollections() {
+  const { pathname } = useLocation()
+  const [searchParams] = useSearchParams()
+  const initialPage = Math.max(1, Number(searchParams.get('page')) || 1)
   const { node, isAll, missing } = useResolvedBridalCategory()
   const [sort, setSort] = useState('sku_desc')
   const [minPrice, setMinPrice] = useState('')
@@ -59,6 +67,8 @@ export default function BridalCollections() {
 
   const {
     items,
+    currentPage,
+    totalPages,
     isLoading,
     isLoadingMore,
     hasMore,
@@ -73,13 +83,15 @@ export default function BridalCollections() {
     maxPrice: parsedMaxPrice,
     color,
     sort,
+    initialPage,
     enabled: !missing,
   })
 
-  const seoTitle = node ? `${node.label} — Bridal Wear` : 'Bridal Collections'
-  const seoDesc = node
-    ? `Rent handcrafted ${node.label} from our bridal atelier — couture craftsmanship for your most sacred day.`
+  const defaultSeoTitle = node ? `${node.label} on Rent & Buy` : 'Bridal Wear on Rent & Buy in Mumbai'
+  const defaultSeoDesc = node
+    ? `Rent or buy handcrafted ${node.label} from our bridal atelier — couture craftsmanship for your special day.`
     : 'Discover our exquisite bridal couture — gowns, lehengas, and indo-western outfits handcrafted for the modern Indian bride.'
+  const defaultH1 = isAll ? 'Bridal Wear on Rent & Buy' : node?.label || 'Collection Not Found'
 
   const crumbs = useMemo(() => {
     const trail = [
@@ -90,9 +102,41 @@ export default function BridalCollections() {
     return trail
   }, [node])
 
+  const fallbackSeoContent = useMemo(
+    () => getCategorySeoContent(pathname, node?.label || 'Bridal Wear'),
+    [pathname, node?.label],
+  )
+
+  const {
+    seoTitle,
+    seoDesc,
+    seoKeywords,
+    pageH1,
+    mergedSeoContent: seoContent,
+  } = useRouteSeoMeta(pathname, fallbackSeoContent, {
+    defaultTitle: defaultSeoTitle,
+    defaultDesc: defaultSeoDesc,
+    defaultH1,
+    pageType: 'category',
+  })
+
+  const schemas = useMemo(() => {
+    const list = [
+      collectionSchema({
+        name: seoTitle,
+        description: seoDesc,
+        url: `https://srishringarr.com${pathname}`,
+      }),
+      breadcrumbSchema(crumbs.map((c) => ({ name: c.label, url: c.to }))),
+    ]
+    const faqLd = faqSchema(seoContent?.faqs)
+    if (faqLd) list.push(faqLd)
+    return list
+  }, [seoTitle, seoDesc, pathname, crumbs, seoContent])
+
   return (
     <>
-      <SEO title={seoTitle} description={seoDesc} />
+      <SEO title={seoTitle} description={seoDesc} keywords={seoKeywords} schema={schemas} />
 
       {/* Compact title + sort bar (no hero image) */}
       <section
@@ -150,7 +194,7 @@ export default function BridalCollections() {
                   letterSpacing: '-0.005em',
                 }}
               >
-                {isAll ? 'Bridal Wear' : node?.label || 'Collection Not Found'}
+                {pageH1}
               </h1>
             </div>
 
@@ -345,6 +389,8 @@ export default function BridalCollections() {
                 onIntersect={loadMore}
                 disabled={!hasMore || isLoadingMore || isLoading || Boolean(error)}
               />
+
+              <CrawlablePagination currentPage={currentPage} totalPages={totalPages} />
             </>
           )}
 
@@ -357,6 +403,8 @@ export default function BridalCollections() {
           )}
         </div>
       </section>
+
+      {!missing && <CategorySeoSection content={seoContent} />}
     </>
   )
 }

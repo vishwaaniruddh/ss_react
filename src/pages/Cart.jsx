@@ -1,14 +1,16 @@
 import { motion, AnimatePresence } from 'framer-motion'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  Trash2, ShoppingBag, ArrowRight, CalendarRange, Edit3, Shield, Truck, Tag, X,
+  Trash2, ShoppingBag, ArrowRight, CalendarRange, Edit3, Shield, Truck, Tag, X, MessageCircle,
 } from 'lucide-react'
 import SEO from '@/seo/SEO'
 import SplitText from '@/components/ui/SplitText'
 import Button from '@/components/ui/Button'
 import ProductImage from '@/components/ui/ProductImage'
 import useStore from '@/store/useStore'
+import useStorefrontConfig, { buildWhatsAppHref } from '@/hooks/useStorefrontConfig'
+import { trackWhatsAppClick, trackViewCart } from '@/utils/analyticsTracking'
 import { formatPrice, formatDate, productUrl } from '@/utils/helpers'
 import { API_BASE_URL } from '@/utils/api'
 
@@ -31,6 +33,7 @@ function calculateTotals(cart) {
 
 export default function Cart() {
   const { cart, removeFromCart, coupon, applyCoupon, removeCoupon } = useStore()
+  const { settings: storefrontSettings } = useStorefrontConfig()
   const { rentSubtotal, depositTotal } = calculateTotals(cart)
   const discount = coupon?.discount || 0
   
@@ -45,6 +48,14 @@ export default function Cart() {
   const [couponInput, setCouponInput] = useState('')
   const [couponError, setCouponError] = useState('')
   const [applyingCoupon, setApplyingCoupon] = useState(false)
+
+  const viewedCartRef = useRef(false)
+  useEffect(() => {
+    if (cart.length > 0 && !viewedCartRef.current) {
+      viewedCartRef.current = true
+      trackViewCart(cart, total)
+    }
+  }, [cart, total])
 
   // Fetch shipping charges when cart total changes
   useEffect(() => {
@@ -220,16 +231,30 @@ export default function Cart() {
                                 >
                                   {item.name}
                                 </Link>
-                                {/* Order type badge */}
-                                <span
-                                  className="inline-block mt-1 text-[9px] tracking-[0.15em] uppercase font-semibold px-2 py-0.5 rounded"
-                                  style={{
-                                    background: isRental ? 'rgba(201, 169, 110, 0.15)' : 'rgba(93, 26, 27, 0.3)',
-                                    color: isRental ? 'var(--color-gold)' : 'var(--color-ivory)',
-                                  }}
-                                >
-                                  {isRental ? 'Rental' : 'Purchase'}
-                                </span>
+                                {/* Order type & selected size badges */}
+                                <div className="flex items-center flex-wrap gap-2 mt-1">
+                                  <span
+                                    className="inline-block text-[9px] tracking-[0.15em] uppercase font-semibold px-2 py-0.5 rounded"
+                                    style={{
+                                      background: isRental ? 'rgba(201, 169, 110, 0.15)' : 'rgba(93, 26, 27, 0.3)',
+                                      color: isRental ? 'var(--color-gold)' : 'var(--color-ivory)',
+                                    }}
+                                  >
+                                    {isRental ? 'Rental' : 'Purchase'}
+                                  </span>
+                                  {item.selectedSize && (
+                                    <span
+                                      className="inline-block text-[9px] tracking-[0.12em] uppercase px-2 py-0.5 rounded"
+                                      style={{
+                                        background: 'rgba(245, 240, 232, 0.06)',
+                                        border: '1px solid rgba(201, 169, 110, 0.2)',
+                                        color: 'var(--color-ivory-muted)',
+                                      }}
+                                    >
+                                      Size: {item.selectedSize}
+                                    </span>
+                                  )}
+                                </div>
                                 {item.collection && (
                                   <p
                                     className="text-xs mt-1"
@@ -528,6 +553,27 @@ export default function Cart() {
                   >
                     Proceed to Checkout <ArrowRight size={14} />
                   </Button>
+
+                  <a
+                    href={buildWhatsAppHref(
+                      storefrontSettings.whatsapp_number,
+                      `Hi Sri Shringarr! I want help completing my bag (${cart.length} item${cart.length > 1 ? 's' : ''}, Total: ${formatPrice(total)}): ${cart.map((c) => `${c.name}${c.code ? ` [${c.code}]` : ''}`).join(', ')}`,
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => trackWhatsAppClick('cart_checkout_help')}
+                    id="cart-whatsapp-cta"
+                    className="mt-3 w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-lg text-xs font-semibold tracking-[0.08em] uppercase transition-opacity hover:opacity-90"
+                    style={{
+                      background: 'rgba(22, 163, 74, 0.14)',
+                      border: '1px solid rgba(22, 163, 74, 0.4)',
+                      color: '#4ade80',
+                      fontFamily: 'var(--font-sans)',
+                    }}
+                  >
+                    <MessageCircle size={14} />
+                    <span>Order / Inquire via WhatsApp</span>
+                  </a>
 
                   {/* Trust badges */}
                   <div className="mt-6 grid grid-cols-2 gap-3 text-[11px]">

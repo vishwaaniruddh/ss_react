@@ -1,5 +1,6 @@
 import { useEffect, useCallback, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
+import { trackPageView } from '@/utils/analyticsTracking'
 
 /**
  * Extract product ID from a product page URL path.
@@ -60,6 +61,7 @@ export function useAnalytics() {
       const pageType = detectPageType(location.pathname)
       const productId = extractProductIdFromPath(location.pathname)
 
+      trackPageView(currentPath)
       trackEvent(pageType, {
         targetId: productId,
         targetType: productId ? (location.pathname.includes('/bridal') ? 'garments' : 'jewellery') : null,

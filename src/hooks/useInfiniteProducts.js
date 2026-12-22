@@ -37,12 +37,18 @@ export default function useInfiniteProducts({
   minPrice,
   maxPrice,
   color,
+  mode,
+  occasion,
+  size,
   sort = 'sku_desc',
+  initialPage = 1,
   enabled = true,
 } = {}) {
+  const safeInitialPage = Math.max(1, Number(initialPage) || 1)
   const [items, setItems] = useState([])
   const [pagination, setPagination] = useState(null)
-  const [page, setPage] = useState(1)
+  const [searchMeta, setSearchMeta] = useState(null)
+  const [page, setPage] = useState(safeInitialPage)
   const [isLoading, setIsLoading] = useState(Boolean(enabled))
   const [isLoadingMore, setIsLoadingMore] = useState(false)
   const [error, setError] = useState(null)
@@ -51,15 +57,14 @@ export default function useInfiniteProducts({
   const controllerRef = useRef(null)
   const seenIdsRef = useRef(new Set())
 
-  // Reset everything when filter inputs change.
-  // We strip the values that *don't* invalidate the list (page resets internally).
+  // Reset when filter inputs or URL page param changes.
   useEffect(() => {
     setItems([])
     setPagination(null)
     setError(null)
-    setPage(1)
+    setPage(safeInitialPage)
     seenIdsRef.current = new Set()
-  }, [category, type, search, minPrice, maxPrice, color, sort, enabled, refreshKey])
+  }, [category, type, search, minPrice, maxPrice, color, mode, occasion, size, sort, enabled, refreshKey, safeInitialPage])
 
   // Fetcher — runs on filter change AND every page bump.
   useEffect(() => {
@@ -73,7 +78,7 @@ export default function useInfiniteProducts({
     const controller = new AbortController()
     controllerRef.current = controller
 
-    const isFirstPage = page === 1
+  const isFirstPage = page === safeInitialPage
     if (isFirstPage) setIsLoading(true)
     else setIsLoadingMore(true)
 
@@ -87,6 +92,9 @@ export default function useInfiniteProducts({
       minPrice,
       maxPrice,
       color,
+      mode,
+      occasion,
+      size,
       sort,
       signal: controller.signal,
     })
@@ -107,6 +115,9 @@ export default function useInfiniteProducts({
 
         setItems((prev) => (isFirstPage ? nextItems : [...prev, ...nextItems]))
         setPagination(result.pagination)
+        if (isFirstPage) {
+          setSearchMeta(result.meta || null)
+        }
       })
       .catch((err) => {
         if (cancelled || err?.name === 'AbortError') return
@@ -127,7 +138,7 @@ export default function useInfiniteProducts({
       controller.abort()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [category, type, search, minPrice, maxPrice, color, sort, enabled, page, refreshKey])
+  }, [category, type, search, minPrice, maxPrice, color, mode, occasion, size, sort, enabled, page, refreshKey])
 
   const totalPages = pagination?.total_pages || 1
   const totalCount = pagination?.total ?? items.length
@@ -143,6 +154,9 @@ export default function useInfiniteProducts({
   return {
     items,
     pagination,
+    searchMeta,
+    currentPage: page,
+    totalPages,
     isLoading,
     isLoadingMore,
     hasMore,

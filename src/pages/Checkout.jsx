@@ -1,7 +1,7 @@
 import { motion } from 'framer-motion'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
-import { CreditCard, Truck, CheckCircle, Lock, XCircle, AlertTriangle, ShoppingBag } from 'lucide-react'
+import { CreditCard, Truck, CheckCircle, Lock, XCircle, AlertTriangle, ShoppingBag, UserCheck } from 'lucide-react'
 import SEO from '@/seo/SEO'
 import SplitText from '@/components/ui/SplitText'
 import Button from '@/components/ui/Button'
@@ -9,6 +9,12 @@ import useStore from '@/store/useStore'
 import useAuth from '@/store/useAuth'
 import { formatPrice } from '@/utils/helpers'
 import { API_BASE_URL } from '@/utils/api'
+import {
+  trackBeginCheckout,
+  trackAddShippingInfo,
+  trackAddPaymentInfo,
+  trackPurchase,
+} from '@/utils/analyticsTracking'
 
 const RAZORPAY_KEY = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
   ? 'rzp_test_4gwWqpQ2mlWxfH'
@@ -57,14 +63,7 @@ export default function Checkout() {
     pincode: '',
   })
 
-  // Redirect to login if not logged in
-  useEffect(() => {
-    if (!isLoggedIn) {
-      navigate('/login?redirect=checkout', { replace: true })
-    }
-  }, [isLoggedIn, navigate])
-
-  // Redirect if cart is empty
+  // Redirect only if cart is empty (guest checkout is allowed)
   useEffect(() => {
     if (cart.length === 0 && step === 'shipping') {
       navigate('/cart', { replace: true })
@@ -110,12 +109,44 @@ export default function Checkout() {
       .catch(() => setLoadingCities(false))
   }, [shipping.stateId])
 
-  if (!isLoggedIn) return null
-
   const subtotal = getCartTotal()
   const depositTotal = cart.reduce((acc, item) => acc + (item.rental?.deposit || 0) * item.quantity, 0)
   const discount = coupon?.discount || 0
   const total = Math.max(0, subtotal + depositTotal + shippingCharge - discount)
+
+  const syncCheckoutVisitor = useCallback(async (visitorStatus = 'visited', createdOrderId = null) => {
+    try {
+      const fullName = `${shipping.firstName} ${shipping.lastName}`.trim()
+      const addrParts = [shipping.address, shipping.cityName, shipping.stateName, shipping.pincode].filter(Boolean)
+      await fetch(`${API_BASE_URL}/track-checkout.php`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerName: fullName,
+          customerEmail: shipping.email,
+          customerPhone: shipping.phone,
+          cartItemsCount: cart.reduce((acc, i) => acc + (i.quantity || 1), 0),
+          cartTotal: total,
+          couponCode: coupon?.code || '',
+          shippingAddress: addrParts.join(', '),
+          status: visitorStatus,
+          orderId: createdOrderId,
+        }),
+      })
+    } catch {
+      // Non-blocking lead log
+    }
+  }, [shipping, cart, total, coupon?.code])
+
+  const beginTrackedRef = useRef(false)
+  useEffect(() => {
+    if (cart.length > 0 && !beginTrackedRef.current) {
+      beginTrackedRef.current = true
+      trackBeginCheckout(cart, total, coupon?.code || '')
+      syncCheckoutVisitor('visited')
+    }
+  }, [cart, total, coupon?.code, syncCheckoutVisitor])
 
   // Fetch shipping charges when cart total changes
   useEffect(() => {
@@ -205,8 +236,11 @@ export default function Checkout() {
   const handlePayment = async () => {
     if (!validateShipping()) return
 
+    trackAddShippingInfo(cart, total, shippingCharge, coupon?.code || '')
+    trackAddPaymentInfo(cart, total, 'Razorpay', coupon?.code || '')
     setStep('processing')
     setError('')
+    syncCheckoutVisitor('payment_initiated')
 
     try {
       // Load Razorpay SDK if not already loaded
@@ -282,6 +316,14 @@ export default function Checkout() {
             const verifyData = await verifyRes.json()
 
             if (verifyData.status === 'success') {
+              trackPurchase({
+                orderId: verifyData.order_id,
+                total,
+                cart,
+                shippingCharge,
+                couponCode: coupon?.code || '',
+              })
+              syncCheckoutVisitor('completed', verifyData.order_id)
               setOrderId(verifyData.order_id)
               setStep('success')
               clearCart()
@@ -324,7 +366,7 @@ export default function Checkout() {
 
   return (
     <>
-      <SEO title="Checkout — Sri Shringaar" description="Complete your order securely." />
+      <SEO title="Checkout — Sri Shringarr" description="Complete your order securely." />
 
       <section className="pt-28 pb-20 min-h-screen" style={{ background: 'var(--color-obsidian)' }}>
         <div className="container-luxury max-w-5xl">
@@ -335,6 +377,23 @@ export default function Checkout() {
             <div className="flex items-center justify-center gap-1 mt-2 text-xs" style={{ color: 'var(--color-gold)' }}>
               <Lock size={12} /> Secure Checkout powered by Razorpay
             </div>
+            {!isLoggedIn && (
+              <div
+                className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs"
+                style={{
+                  background: 'rgba(201, 169, 110, 0.08)',
+                  border: '1px solid rgba(201, 169, 110, 0.25)',
+                  color: 'var(--color-ivory-muted)',
+                }}
+              >
+                <UserCheck size={13} style={{ color: 'var(--color-gold)' }} />
+                <span>Checking out as Guest.</span>
+                <Link to="/login?redirect=checkout" className="underline font-medium" style={{ color: 'var(--color-gold)' }}>
+                  Sign in
+                </Link>
+                <span>for saved details</span>
+              </div>
+            )}
           </div>
 
           {/* Shipping Step */}
@@ -363,11 +422,11 @@ export default function Checkout() {
                   </div>
                   <div>
                     <label className="block text-[10px] tracking-[0.15em] uppercase mb-1.5" style={{ color: 'var(--color-gold)' }}>Email *</label>
-                    <input name="email" type="email" value={shipping.email} onChange={handleInputChange} className="w-full px-4 py-3 rounded-lg text-sm outline-none" style={inputStyle} />
+                    <input name="email" type="email" value={shipping.email} onChange={handleInputChange} onBlur={() => syncCheckoutVisitor('visited')} className="w-full px-4 py-3 rounded-lg text-sm outline-none" style={inputStyle} />
                   </div>
                   <div>
                     <label className="block text-[10px] tracking-[0.15em] uppercase mb-1.5" style={{ color: 'var(--color-gold)' }}>Phone *</label>
-                    <input name="phone" type="tel" value={shipping.phone} onChange={handleInputChange} className="w-full px-4 py-3 rounded-lg text-sm outline-none" style={inputStyle} />
+                    <input name="phone" type="tel" value={shipping.phone} onChange={handleInputChange} onBlur={() => syncCheckoutVisitor('visited')} className="w-full px-4 py-3 rounded-lg text-sm outline-none" style={inputStyle} />
                   </div>
                   <div className="sm:col-span-2">
                     <label className="block text-[10px] tracking-[0.15em] uppercase mb-1.5" style={{ color: 'var(--color-gold)' }}>Address *</label>
@@ -501,7 +560,11 @@ export default function Checkout() {
                 A confirmation email has been sent to {shipping.email}
               </p>
               <div className="flex gap-4 justify-center">
-                <Button to="/account" variant="secondary">View Orders</Button>
+                {isLoggedIn ? (
+                  <Button to="/account" variant="secondary">View Orders</Button>
+                ) : (
+                  <Button to="/login" variant="secondary">Sign In / Track Orders</Button>
+                )}
                 <Button to="/shop" variant="primary">Continue Shopping</Button>
               </div>
             </motion.div>

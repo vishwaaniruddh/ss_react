@@ -12,7 +12,7 @@ import { useState, useEffect, useRef } from 'react'
 export default function InViewSection({
   children,
   minHeight = '350px',
-  rootMargin = '300px',
+  rootMargin = '80px',
   className = '',
   id = '',
 }) {

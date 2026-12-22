@@ -4,8 +4,30 @@ DirectoryIndex index.html index.php
 <IfModule mod_rewrite.c>
   RewriteEngine On
   RewriteBase /
-  
+
+  # Canonicalize www -> non-www + HTTPS in a single 301 hop (skip local dev hosts)
+  RewriteCond %{HTTP_HOST} ^www\.(.+)$ [NC]
+  RewriteRule ^ https://%1%{REQUEST_URI} [R=301,L]
+
+  RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1)(:\d+)?$ [NC]
+  RewriteCond %{HTTPS} off
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
+  # Return 410 Gone immediately for legacy Japanese/spam-injected URLs so Google purges them fast
+  RewriteRule ^index\.php/.+ - [G,L]
+  RewriteRule ^shop/.+ - [G,L]
+
+  RewriteCond %{QUERY_STRING} ^([a-z]?[0-9]{5,}|shop/|pw/|cate-|product/|cart/) [NC]
+  RewriteRule ^(?:index\.php)?$ - [G,L]
+
+  # Canonicalize bare /index.php (no spam query) -> / so index.php is never indexed blank
+  RewriteCond %{QUERY_STRING} ^$
+  RewriteRule ^index\.php$ /? [R=301,L]
+
   # Legacy URL redirects (301 permanent redirects)
+  Redirect 301 /information/privacy_policy.html /privacy-policy
+  Redirect 301 /bugadi_earring_on_rent /jewellery/earrings
+  Redirect 301 /blog_detail.php /blogs
   Redirect 301 /login.php /auth
   Redirect 301 /yn/client_diary.php /client-diary
   Redirect 301 /register.php /auth
@@ -115,10 +137,6 @@ DirectoryIndex index.html index.php
   # Pattern-based redirects (must use RewriteRule)
   RewriteRule ^apparel/.+ /bridal? [R=301,L]
   RewriteRule ^jewel/.+ /jewellery? [R=301,L]
-  
-  # Force HTTPS (eliminates redirect delay for direct HTTP requests)
-  RewriteCond %{HTTPS} off
-  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
   
   # Don't rewrite actual files/directories
   RewriteCond %{REQUEST_FILENAME} !-f

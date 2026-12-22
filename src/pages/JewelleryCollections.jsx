@@ -1,9 +1,14 @@
 import { useMemo, useState, useCallback } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { ChevronRight as ChevronCrumb } from 'lucide-react'
 import SEO from '@/seo/SEO'
+import { breadcrumbSchema, collectionSchema, faqSchema } from '@/seo/schemas'
 import ProductCard from '@/components/ui/ProductCard'
 import InfiniteScrollSentinel from '@/components/ui/InfiniteScrollSentinel'
+import CrawlablePagination from '@/components/ui/CrawlablePagination'
+import CategorySeoSection from '@/components/ui/CategorySeoSection'
+import { getCategorySeoContent } from '@/data/categorySeoData'
+import useRouteSeoMeta from '@/hooks/useRouteSeoMeta'
 import { PRODUCT_SORT_OPTIONS } from '@/utils/api'
 import {
   JEWELLERY_CATEGORIES,
@@ -34,6 +39,9 @@ function useResolvedCategory() {
 const PRICE_BOUNDS = { min: 0, max: 100000 }
 
 export default function JewelleryCollections() {
+  const { pathname } = useLocation()
+  const [searchParams] = useSearchParams()
+  const initialPage = Math.max(1, Number(searchParams.get('page')) || 1)
   const { node, isAll, missing } = useResolvedCategory()
   const [sort, setSort] = useState('sku_desc')
   const [minPrice, setMinPrice] = useState('')
@@ -62,6 +70,8 @@ export default function JewelleryCollections() {
 
   const {
     items,
+    currentPage,
+    totalPages,
     isLoading,
     isLoadingMore,
     hasMore,
@@ -76,14 +86,15 @@ export default function JewelleryCollections() {
     maxPrice: parsedMaxPrice,
     color,
     sort,
+    initialPage,
     enabled: !missing,
   })
 
-  const heading = node?.label || (isAll ? 'Jewellery That Transcends Time' : 'Collection Not Found')
-  const seoTitle = node ? `${node.label} — Jewellery Collections` : 'Jewellery Collections'
-  const seoDesc = node
-    ? `Explore our ${node.label} collection — handcrafted heritage jewellery available for rent.`
-    : 'Explore our heritage jewellery collections — from temple gold to kundan masterpieces.'
+  const defaultH1 = node?.label || (isAll ? 'Jewellery That Transcends Time' : 'Collection Not Found')
+  const defaultSeoTitle = node ? `${node.label} on Rent & Buy` : 'Bridal Jewellery on Rent & Buy Mumbai'
+  const defaultSeoDesc = node
+    ? `Explore our ${node.label} collection — handcrafted heritage jewellery available to rent or buy.`
+    : 'Explore our heritage jewellery collections — from temple gold to Kundan, Polki & AD masterpieces.'
 
   // Breadcrumb trail. Sub-categories include the parent main as a hop.
   const crumbs = useMemo(() => {
@@ -100,9 +111,41 @@ export default function JewelleryCollections() {
     return trail
   }, [node])
 
+  const fallbackSeoContent = useMemo(
+    () => getCategorySeoContent(pathname, node?.label || 'Bridal & Heritage Jewellery'),
+    [pathname, node?.label],
+  )
+
+  const {
+    seoTitle,
+    seoDesc,
+    seoKeywords,
+    pageH1: heading,
+    mergedSeoContent: seoContent,
+  } = useRouteSeoMeta(pathname, fallbackSeoContent, {
+    defaultTitle: defaultSeoTitle,
+    defaultDesc: defaultSeoDesc,
+    defaultH1,
+    pageType: 'category',
+  })
+
+  const schemas = useMemo(() => {
+    const list = [
+      collectionSchema({
+        name: seoTitle,
+        description: seoDesc,
+        url: `https://srishringarr.com${pathname}`,
+      }),
+      breadcrumbSchema(crumbs.map((c) => ({ name: c.label, url: c.to }))),
+    ]
+    const faqLd = faqSchema(seoContent?.faqs)
+    if (faqLd) list.push(faqLd)
+    return list
+  }, [seoTitle, seoDesc, pathname, crumbs, seoContent])
+
   return (
     <>
-      <SEO title={seoTitle} description={seoDesc} />
+      <SEO title={seoTitle} description={seoDesc} keywords={seoKeywords} schema={schemas} />
 
       {/* Compact title + sort bar (no hero image) */}
       <section
@@ -353,6 +396,8 @@ export default function JewelleryCollections() {
                 onIntersect={loadMore}
                 disabled={!hasMore || isLoadingMore || isLoading || Boolean(error)}
               />
+
+              <CrawlablePagination currentPage={currentPage} totalPages={totalPages} />
             </>
           )}
 
@@ -365,6 +410,8 @@ export default function JewelleryCollections() {
           )}
         </div>
       </section>
+
+      {!missing && <CategorySeoSection content={seoContent} />}
     </>
   )
 }

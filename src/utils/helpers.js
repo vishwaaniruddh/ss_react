@@ -32,7 +32,8 @@ export function slugify(text) {
  * Build a SEO-friendly product URL: /product/<slug>-<id>
  */
 export function productUrl(product) {
-  return `/product/${slugify(product.name)}-${product.id}`
+  const slug = slugify(product?.name || '')
+  return slug ? `/product/${slug}-${product.id}` : `/product/${product.id}`
 }
 
 /**

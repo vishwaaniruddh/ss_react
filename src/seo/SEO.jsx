@@ -1,19 +1,21 @@
+import { useEffect } from 'react'
 import { Helmet } from 'react-helmet-async'
 
-const SITE_ORIGIN = 'https://srishringaar.com'
+const SITE_ORIGIN = 'https://srishringarr.com'
 
 export default function SEO({
-  title = 'Sri Shringaar',
-  description = 'Discover exquisite handcrafted Indian bridal jewellery and heritage apparels. Timeless elegance for your most precious moments.',
+  title = 'Sri Shringarr',
+  description = 'Discover exquisite handcrafted Indian bridal jewellery and designer bridal outfits to rent or buy from Sri Shringarr, Mumbai.',
   keywords = 'Indian jewellery, bridal jewellery, wedding jewellery, gold jewellery, bridal lehenga, heritage craftsmanship',
-  image = '/og-image.jpg',
+  image = '/banners/rental-collection.jpg',
   url = '',
   canonical = '',
   type = 'website',
   schema = null,
 }) {
-  const siteName = 'Sri Shringaar'
-  const fullTitle = title === siteName ? title : `${title} | ${siteName}`
+  const siteName = 'Sri Shringarr'
+  const hasBrand = /sri\s*shringaa?rr?/i.test(String(title || ''))
+  const fullTitle = title === siteName || hasBrand ? title : `${title} | ${siteName}`
 
   // Resolve canonical URL: explicit prop wins, else fall back to og:url, else current pathname.
   const resolvedCanonical = canonical
@@ -27,6 +29,12 @@ export default function SEO({
 
   const hasDaysParam = typeof window !== 'undefined' && window.location.search.includes('days=');
 
+  // Strip static initial-crawl head tags once React Helmet mounts so DOM never has duplicate canonical/OG/JSON-LD tags
+  useEffect(() => {
+    if (typeof document === 'undefined') return
+    document.querySelectorAll('head [data-static-seo="true"]').forEach((el) => el.remove())
+  }, [resolvedCanonical])
+
   return (
     <Helmet>
       {/* Primary Meta Tags */}
@@ -36,7 +44,7 @@ export default function SEO({
       {hasDaysParam ? (
         <meta name="robots" content="noindex, follow" />
       ) : (
-        <meta name="robots" content="index, follow" />
+        <meta name="robots" content="index, follow, max-image-preview:large" />
       )}
       {resolvedCanonical && <link rel="canonical" href={resolvedCanonical} />}
 

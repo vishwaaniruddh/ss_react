@@ -217,11 +217,17 @@ export function normalizeApiProduct(raw) {
     hasRealImage: merged.length > 0,
     inventory,
     inStock: inventory > 0,
+    bookedRanges: Array.isArray(raw.booked_ranges) ? raw.booked_ranges : [],
 
     // /product-detail.php returns a `product_desc` rich-text blurb. The
     // listing endpoint doesn't include it, so this stays undefined for
     // ProductCard previews and is only populated on the detail page.
     description: raw.product_desc || undefined,
+    shortDesc: raw.short_desc || undefined,
+    metaTitle: raw.meta_title || undefined,
+    metaDescription: raw.meta_description || undefined,
+    metaKeywords: raw.meta_keywords || raw.ss_seo_keywords || undefined,
+    focusKeyword: raw.focus_keyword || undefined,
     category: undefined,
     collection: undefined,
     rating: undefined,
@@ -339,20 +345,35 @@ export async function getProductById({ id, name, signal } = {}) {
  *
  * @returns {Promise<{ items: object[], pagination: object }>}
  */
-export async function searchProducts({ query, limit = 8, page = 1, signal } = {}) {
-  if (!query || !query.trim()) {
-    return { items: [], pagination: { total: 0, page, limit, total_pages: 0 } }
+export async function searchProducts({ query, limit = 8, page = 1, mode = 'suggest', signal } = {}) {
+  const clean = (query || '').trim()
+  if (!clean && mode !== 'suggest') {
+    return { items: [], pagination: { total: 0, page, limit, total_pages: 0 }, meta: null }
   }
 
-  const body = await apiFetch('/products.php', {
-    params: { search: query.trim(), limit, page },
+  const body = await apiFetch('/search.php', {
+    params: { q: clean, mode, limit, page },
     signal,
   })
 
   const items = Array.isArray(body?.data) ? body.data.map(normalizeApiProduct).filter(Boolean) : []
   const pagination = body?.pagination || { total: items.length, page, limit, total_pages: 1 }
 
-  return { items, pagination }
+  return { items, pagination, meta: body?.meta || null }
+}
+
+export function trackSearchClick({ query, productId, sku = '' } = {}) {
+  if (!query || !productId || typeof fetch === 'undefined') return
+  try {
+    fetch(`${API_BASE_URL}/search.php`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      keepalive: true,
+      body: JSON.stringify({ action: 'track_click', query, product_id: productId, sku }),
+    }).catch(() => {})
+  } catch {
+    // Non-blocking telemetry
+  }
 }
 
 /**
@@ -392,26 +413,52 @@ export async function getProducts({
   maxPrice,
   sort = 'sku_desc',
   color,
+  mode,
+  occasion,
+  size,
   signal,
 } = {}) {
-  const body = await apiFetch('/products.php', {
-    params: {
-      category,
-      type,
-      search,
-      page,
-      min_price: minPrice,
-      max_price: maxPrice,
-      color,
-      sort,
-    },
-    signal,
-  })
+  const cleanSearch = (search || '').trim()
+  const useSmartSearch = Boolean(cleanSearch && !category)
+
+  const body = useSmartSearch
+    ? await apiFetch('/search.php', {
+        params: {
+          q: cleanSearch,
+          mode: 'results',
+          type,
+          filter_mode: mode,
+          occasion,
+          color,
+          size,
+          min_price: minPrice,
+          max_price: maxPrice,
+          sort: sort === 'sku_desc' ? 'relevance' : sort,
+          page,
+        },
+        signal,
+      })
+    : await apiFetch('/products.php', {
+        params: {
+          category,
+          type,
+          search,
+          page,
+          min_price: minPrice,
+          max_price: maxPrice,
+          color,
+          mode,
+          occasion,
+          size,
+          sort,
+        },
+        signal,
+      })
 
   const items = Array.isArray(body?.data) ? body.data.map(normalizeApiProduct).filter(Boolean) : []
   const pagination = body?.pagination || { total: items.length, page, limit: items.length, total_pages: 1 }
 
-  return { items, pagination, raw: body }
+  return { items, pagination, meta: body?.meta || null, raw: body }
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -423,7 +470,7 @@ export async function getProducts({
  * ──────────────────────────────────────────────────────────────────────────── */
 export async function getGoogleReviews({ signal } = {}) {
   const body = await apiFetch('/google-reviews.php', { signal })
-  return body?.data || null
+  return body?.data || (Array.isArray(body?.reviews) ? body : null)
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -435,4 +482,44 @@ export async function getGoogleReviews({ signal } = {}) {
 export async function getInstagramFeed({ signal } = {}) {
   const body = await apiFetch('/instagram-feed.php', { signal })
   return body?.data || null
+}
+
+/**
+ * Fetch live SEO metadata saved by the AI SEO Agency Agent (`seo_meta`).
+ */
+export async function getSeoMeta({ pageType = 'page', slug = '', signal } = {}) {
+  try {
+    const body = await apiFetch('/seo.php', {
+      params: { page_type: pageType, slug },
+      signal,
+    })
+    return body?.data || null
+  } catch {
+    return null
+  }
+}
+
+export async function getBlogs({ limit = 24, signal } = {}) {
+  try {
+    const body = await apiFetch('/seo.php', {
+      params: { blogs: 1, limit },
+      signal,
+    })
+    return Array.isArray(body?.data) ? body.data : []
+  } catch {
+    return []
+  }
+}
+
+export async function getBlogBySlug({ slug, signal } = {}) {
+  if (!slug) return null
+  try {
+    const body = await apiFetch('/seo.php', {
+      params: { blog_slug: slug },
+      signal,
+    })
+    return body?.data || null
+  } catch {
+    return null
+  }
 }

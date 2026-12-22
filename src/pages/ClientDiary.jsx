@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Star, Quote, ExternalLink, RefreshCcw, Sparkles } from 'lucide-react'
 import SEO from '@/seo/SEO'
 import useGoogleReviews from '@/hooks/useGoogleReviews'
@@ -80,7 +80,7 @@ function Avatar({ name, src }) {
   )
 }
 
-function ReviewCard({ review, index = 0 }) {
+function ReviewCard({ review, index = 0, onPhotoClick }) {
   return (
     <motion.article
       variants={staggerItem}
@@ -135,6 +135,31 @@ function ReviewCard({ review, index = 0 }) {
       >
         {review.text}
       </p>
+
+      {Array.isArray(review.photos) && review.photos.length > 0 && (
+        <div className="mt-4 grid grid-cols-3 gap-2">
+          {review.photos.slice(0, 6).map((photoUrl, idx) => (
+            <button
+              key={`${photoUrl}-${idx}`}
+              type="button"
+              onClick={() => onPhotoClick && onPhotoClick(photoUrl)}
+              className="group relative aspect-square rounded-xl overflow-hidden border transition-all duration-300"
+              style={{
+                borderColor: 'rgba(201, 169, 110, 0.25)',
+                background: 'rgba(20, 18, 16, 0.6)',
+              }}
+              title="View client photo"
+            >
+              <img
+                src={photoUrl}
+                alt={`${review.author_name} look ${idx + 1}`}
+                loading="lazy"
+                className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+              />
+            </button>
+          ))}
+        </div>
+      )}
 
       {review.translated && (
         <p
@@ -245,6 +270,7 @@ export default function ClientDiary() {
     [],
   )
 
+  const [lightboxPhoto, setLightboxPhoto] = useState(null)
   const reviews = liveReviews.length > 0 ? liveReviews : fallbackReviews
   const isFallback = liveReviews.length === 0
 
@@ -313,8 +339,41 @@ export default function ClientDiary() {
                   key={`${review.author_name}-${review.time}-${i}`}
                   review={review}
                   index={i}
+                  onPhotoClick={setLightboxPhoto}
                 />
               ))}
+
+              {lightboxPhoto && (
+                <div
+                  className="fixed inset-0 z-50 flex items-center justify-center p-4"
+                  style={{ backgroundColor: 'rgba(10, 9, 8, 0.88)', backdropFilter: 'blur(6px)' }}
+                  onClick={() => setLightboxPhoto(null)}
+                  role="dialog"
+                  aria-modal="true"
+                >
+                  <div className="relative max-w-3xl max-h-[90vh]" onClick={(e) => e.stopPropagation()}>
+                    <button
+                      type="button"
+                      onClick={() => setLightboxPhoto(null)}
+                      aria-label="Close image preview"
+                      className="absolute -top-3 -right-3 w-8 h-8 rounded-full flex items-center justify-center text-sm font-semibold"
+                      style={{
+                        backgroundColor: 'var(--color-obsidian)',
+                        color: 'var(--color-gold)',
+                        border: '1px solid rgba(201, 169, 110, 0.45)',
+                      }}
+                    >
+                      ✕
+                    </button>
+                    <img
+                      src={lightboxPhoto}
+                      alt="Client Diary review look"
+                      className="max-w-full max-h-[85vh] object-contain rounded-2xl border"
+                      style={{ borderColor: 'rgba(201, 169, 110, 0.35)' }}
+                    />
+                  </div>
+                </div>
+              )}
             </motion.div>
           )}
 

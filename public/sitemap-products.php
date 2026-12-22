@@ -37,21 +37,26 @@ echo '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' . "\n";
  * Generate product URL slug
  */
 function generateSlug($name) {
-    return strtolower(trim(preg_replace('/[^A-Za-z0-9-]+/', '-', $name)));
+    $s = strtolower((string)$name);
+    $s = preg_replace('/[^\w\s-]/', '', $s);
+    $s = preg_replace('/[\s_-]+/', '-', $s);
+    return trim((string)$s, '-');
 }
 
-// Fetch all jewellery products
-$jewelQuery = "SELECT product_id as id, product_name as name FROM product WHERE 1 ORDER BY id DESC";
+$lastmod = date('Y-m-d');
+
+// Fetch all jewellery products with non-empty names
+$jewelQuery = "SELECT product_id as id, product_name as name FROM product WHERE TRIM(IFNULL(product_name, '')) <> '' ORDER BY id DESC";
 $jewelResult = mysqli_query($con, $jewelQuery);
 
 if ($jewelResult) {
     while ($product = mysqli_fetch_assoc($jewelResult)) {
         $slug = generateSlug($product['name']);
+        if ($slug === '') continue;
         $url = "https://srishringarr.com/product/$slug-{$product['id']}";
-        $lastmod = date('Y-m-d'); // Use current date since updated_at column doesn't exist
-        
+
         echo "  <url>\n";
-        echo "    <loc>" . htmlspecialchars($url) . "</loc>\n";
+        echo "    <loc>" . htmlspecialchars($url, ENT_XML1, 'UTF-8') . "</loc>\n";
         echo "    <lastmod>$lastmod</lastmod>\n";
         echo "    <changefreq>weekly</changefreq>\n";
         echo "    <priority>0.8</priority>\n";
@@ -59,18 +64,18 @@ if ($jewelResult) {
     }
 }
 
-// Fetch all garment products
-$garmentQuery = "SELECT gproduct_id as id, gproduct_name as name FROM garment_product WHERE 1 ORDER BY id DESC";
+// Fetch all garment products with non-empty names
+$garmentQuery = "SELECT gproduct_id as id, gproduct_name as name FROM garment_product WHERE TRIM(IFNULL(gproduct_name, '')) <> '' ORDER BY id DESC";
 $garmentResult = mysqli_query($con, $garmentQuery);
 
 if ($garmentResult) {
     while ($product = mysqli_fetch_assoc($garmentResult)) {
         $slug = generateSlug($product['name']);
+        if ($slug === '') continue;
         $url = "https://srishringarr.com/product/$slug-{$product['id']}";
-        $lastmod = date('Y-m-d'); // Use current date since updated_at column doesn't exist
-        
+
         echo "  <url>\n";
-        echo "    <loc>" . htmlspecialchars($url) . "</loc>\n";
+        echo "    <loc>" . htmlspecialchars($url, ENT_XML1, 'UTF-8') . "</loc>\n";
         echo "    <lastmod>$lastmod</lastmod>\n";
         echo "    <changefreq>weekly</changefreq>\n";
         echo "    <priority>0.8</priority>\n";

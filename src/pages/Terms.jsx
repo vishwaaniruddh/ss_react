@@ -29,13 +29,13 @@ const sections = [
         icon: ShieldCheck,
         heading: 'Security Deposits',
         body:
-          'A refundable security deposit is required for all rentals. This hold will be placed on your card 48 hours prior to dispatch and released within 3–5 business days upon the safe, undamaged return of the item, pending a rigorous quality inspection by our specialists.',
+          'A refundable security deposit is collected alongside the rental fee at checkout and refunded in full within 3–5 business days upon safe, undamaged return of the item following inspection by our studio specialists.',
       },
       {
         icon: Clock,
         heading: 'Rental Period',
         body:
-          'Standard rentals are for a 4-day period. Late returns will incur a daily fee equal to 25% of the total rental cost.',
+          'Standard online rentals cover a 3- to 7-day window from your selected event start date. Late returns incur a daily fee equal to 25% of the rental rate.',
       },
       {
         icon: Sparkles,
@@ -50,11 +50,11 @@ const sections = [
     icon: Gem,
     title: 'Sales & Custom Orders',
     intro:
-      'For items purchased directly or commissioned as bespoke pieces, the following conditions apply regarding payments, modifications, and final delivery.',
+      'For ready-to-buy pieces or bespoke custom commissions, the following terms apply regarding orders, fittings, and returns.',
     points: [
-      'Custom orders require a non-refundable 50% deposit before production begins.',
-      'The remaining balance must be settled prior to final delivery or fitting.',
-      'Due to the bespoke nature of these items, returns or exchanges are strictly prohibited once production has commenced.',
+      'Ready-to-buy purchases are eligible for return or exchange within 7 days of delivery in unused condition with original tags and packaging (Sri Shringarr covers return shipping).',
+      'Custom or made-to-order commissions require a non-refundable 50% deposit before production begins, with the balance due prior to delivery or final fitting.',
+      'Due to bespoke sizing and craftsmanship, custom-tailored orders are final sale once production has commenced.',
     ],
   },
   {
@@ -111,7 +111,7 @@ export default function Terms() {
               {...fadeInUp}
             >
               <Gem size={14} strokeWidth={1.5} />
-              <span>Last Updated: October 24, 2024</span>
+              <span>Last Updated: December 18, 2026</span>
             </motion.div>
           </div>
         </div>

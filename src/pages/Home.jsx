@@ -1,6 +1,7 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import SEO from '@/seo/SEO'
 import { organizationSchema } from '@/seo/schemas'
+import { getSeoMeta } from '@/utils/api'
 import Hero from '@/sections/Hero'
 import InViewSection from '@/components/ui/InViewSection'
 
@@ -18,11 +19,26 @@ function LazySection({ children }) {
 }
 
 export default function Home() {
+  const [seoMeta, setSeoMeta] = useState(null)
+
+  useEffect(() => {
+    const ctrl = new AbortController()
+    getSeoMeta({ pageType: 'page', slug: '/', signal: ctrl.signal }).then((data) => {
+      if (data) setSeoMeta(data)
+    })
+    return () => ctrl.abort()
+  }, [])
+
   return (
     <>
       <SEO
-        title="Bridal Outfits & Jewellery on Rent in Mumbai"
-        description="Sri Shringaar — Mumbai's premier fashion rental studio to rent bridal lehengas, gowns, Kundan, Polki & American Diamond jewellery."
+        title={seoMeta?.meta_title || 'Sri Shringarr | Bridal Jewellery & Designer Outfits on Rent'}
+        description={
+          seoMeta?.meta_description ||
+          'Rent or buy bridal lehengas, evening gowns, Kundan, Polki & AD jewellery at Sri Shringarr Mumbai. Custom-fitted luxury rentals delivered across India.'
+        }
+        keywords={seoMeta?.meta_keywords || undefined}
+        canonical="https://srishringarr.com/"
         schema={organizationSchema()}
       />
 

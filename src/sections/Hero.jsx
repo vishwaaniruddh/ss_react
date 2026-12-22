@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
 import { ChevronLeft, ChevronRight, ArrowRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
@@ -8,12 +7,12 @@ const HERO_SLIDES = [
     id: 'slide-rental',
     tag: 'PREMIUM FASHION RENTAL',
     titleParts: [
-      { text: "Mumbai's Best ", highlight: false },
-      { text: 'Rental', highlight: true },
-      { text: ' Store for Bridal Fashion', highlight: false },
+      { text: "Mumbai's Premier Store to ", highlight: false },
+      { text: 'Rent & Buy', highlight: true },
+      { text: ' Bridal Fashion', highlight: false },
     ],
-    subtitle: 'Why buy when you can rent? Premium bridal lehengas, gowns & statement jewellery — sanitized, tailored to fit, delivered to your door.',
-    label: 'Sri Shringaar luxury bridal fashion rental in Mumbai',
+    subtitle: 'Rent or buy handcrafted bridal lehengas, evening gowns & heirloom jewellery — sanitized, custom-fitted, delivered to your door.',
+    label: 'Sri Shringarr luxury bridal fashion rental in Mumbai',
     banner: '/banners/rental-collection-v2.webp',
     mobileBanner: '/banners/rental-collection-mobile-v2.webp',
     thumb: '/banners/thumbs/rental-collection.webp',
@@ -218,7 +217,7 @@ export default function Hero() {
     <section
       className="relative w-full overflow-hidden select-none"
       id="hero-section"
-      aria-label="Sri Shringaar Hero Banner"
+      aria-label="Sri Shringarr Hero Banner"
       onTouchStart={onTouchStart}
       onTouchMove={onTouchMove}
       onTouchEnd={onTouchEnd}
@@ -228,48 +227,21 @@ export default function Hero() {
       }}
     >
       {/* ═══════ FULL-BLEED BACKGROUND WITH RESPONSIVE PICTURE ═══════ */}
-      {isFirstMount.current ? (
-        <div className="absolute inset-0 z-0">
-          <picture className="absolute inset-0 w-full h-full">
-            <source media="(min-width: 769px)" srcSet={active.banner} type="image/webp" />
-            <img
-              src={active.mobileBanner || active.banner}
-              alt={active.label}
-              className="w-full h-full object-cover object-center sm:object-right md:object-center"
-              loading="eager"
-              fetchpriority="high"
-              decoding="sync"
-              width="768"
-              height="1024"
-            />
-          </picture>
-        </div>
-      ) : (
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={active.id}
-            initial={{ opacity: 0, scale: 1.05 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.8, ease: 'easeOut' }}
-            className="absolute inset-0 z-0"
-          >
-            <picture className="absolute inset-0 w-full h-full">
-              <source media="(min-width: 769px)" srcSet={active.banner} type="image/webp" />
-              <img
-                src={active.mobileBanner || active.banner}
-                alt={active.label}
-                className="w-full h-full object-cover object-center sm:object-right md:object-center"
-                loading="eager"
-                fetchpriority="high"
-                decoding="sync"
-                width={active.mobileBanner ? '768' : '1440'}
-                height={active.mobileBanner ? '1024' : '768'}
-              />
-            </picture>
-          </motion.div>
-        </AnimatePresence>
-      )}
+      <div key={active.id} className="absolute inset-0 z-0">
+        <picture className="absolute inset-0 w-full h-full">
+          <source media="(min-width: 769px)" srcSet={active.banner} type="image/webp" />
+          <img
+            src={active.mobileBanner || active.banner}
+            alt={active.label}
+            className="w-full h-full object-cover object-center sm:object-right md:object-center transition-opacity duration-700 ease-out"
+            loading="eager"
+            fetchpriority="high"
+            decoding="sync"
+            width={active.mobileBanner ? '768' : '1440'}
+            height={active.mobileBanner ? '1024' : '768'}
+          />
+        </picture>
+      </div>
 
       {/* ═══════ RESPONSIVE GRADIENT OVERLAYS ═══════ */}
       {/* Desktop side gradient */}
@@ -309,102 +281,93 @@ export default function Hero() {
       <div className="relative z-10 h-full flex items-end md:items-center pt-20 sm:pt-24 lg:pt-[88px] pb-20 sm:pb-24 lg:pb-24">
         <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-16">
           <div className="max-w-xl lg:max-w-2xl">
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={active.id + '-c'}
-                initial={isFirstMount.current ? false : { opacity: 0, y: 30 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -20 }}
-                transition={{ duration: 0.5, ease: 'easeOut', delay: 0.1 }}
-                className="space-y-3.5 sm:space-y-5"
+            <div
+              key={active.id + '-c'}
+              className="space-y-3.5 sm:space-y-5"
+            >
+              {/* Eyebrow tag */}
+              <div
+                className="inline-flex items-center gap-2 px-3 py-1 sm:px-4 sm:py-1.5 rounded-full border border-[rgba(201,169,110,0.4)] bg-[rgba(201,169,110,0.1)] backdrop-blur-md"
               >
-                {/* Eyebrow tag */}
-                <motion.div
-                  initial={isFirstMount.current ? false : { opacity: 0, x: -15 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0.2, duration: 0.35 }}
-                  className="inline-flex items-center gap-2 px-3 py-1 sm:px-4 sm:py-1.5 rounded-full border border-[rgba(201,169,110,0.4)] bg-[rgba(201,169,110,0.1)] backdrop-blur-md"
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#C9A96E] shadow-[0_0_8px_rgba(201,169,110,0.8)]" />
-                  <span className="text-[10px] sm:text-[11px] font-semibold tracking-[0.2em] uppercase text-[#C9A96E]">
-                    {active.tag}
-                  </span>
-                </motion.div>
+                <span className="w-1.5 h-1.5 rounded-full bg-[#C9A96E] shadow-[0_0_8px_rgba(201,169,110,0.8)]" />
+                <span className="text-[10px] sm:text-[11px] font-semibold tracking-[0.2em] uppercase text-[#C9A96E]">
+                  {active.tag}
+                </span>
+              </div>
 
-                {/* ─── HEADLINE with highlighted words ─── */}
-                <h1
-                  className="text-2xl sm:text-4xl md:text-5xl lg:text-[50px] xl:text-[56px] font-serif leading-[1.14] sm:leading-[1.1] tracking-tight text-[#FAF6F0]"
-                  style={{ textShadow: '0 2px 20px rgba(0,0,0,0.7), 0 4px 40px rgba(0,0,0,0.4)' }}
-                >
-                  {active.titleParts.map((part, i) =>
-                    part.highlight ? (
-                      <span
-                        key={i}
-                        className="relative inline-block"
-                        style={{
-                          color: '#C9A96E',
-                          textShadow: '0 0 25px rgba(201,169,110,0.4)',
-                        }}
-                      >
-                        {part.text}
-                        {/* Gold underline accent */}
-                        <span
-                          className="absolute bottom-0 left-0 w-full h-[2px] sm:h-[3px] rounded-full"
-                          style={{
-                            background: 'linear-gradient(90deg, #C9A96E 0%, #D4B87A 50%, transparent 100%)',
-                          }}
-                        />
-                      </span>
-                    ) : (
-                      <span key={i}>{part.text}</span>
-                    )
-                  )}
-                </h1>
-
-                {/* Subtitle */}
-                <p className="text-xs sm:text-sm md:text-[15px] text-[#E0D8C8]/85 font-sans font-light leading-relaxed max-w-lg line-clamp-2 sm:line-clamp-none">
-                  {active.subtitle}
-                </p>
-
-                {/* Highlight chips */}
-                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 pt-0.5">
-                  {active.highlights.map((h, i) => (
+              {/* ─── HEADLINE with highlighted words ─── */}
+              <h1
+                className="text-2xl sm:text-4xl md:text-5xl lg:text-[50px] xl:text-[56px] font-serif leading-[1.14] sm:leading-[1.1] tracking-tight text-[#FAF6F0]"
+                style={{ textShadow: '0 2px 20px rgba(0,0,0,0.7), 0 4px 40px rgba(0,0,0,0.4)' }}
+              >
+                {active.titleParts.map((part, i) =>
+                  part.highlight ? (
                     <span
                       key={i}
-                      className="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-full text-[9px] sm:text-[10px] font-semibold tracking-wider uppercase border border-[rgba(201,169,110,0.3)] bg-[rgba(201,169,110,0.08)] text-[#C9A96E] backdrop-blur-sm"
+                      className="relative inline-block"
+                      style={{
+                        color: '#C9A96E',
+                        textShadow: '0 0 25px rgba(201,169,110,0.4)',
+                      }}
                     >
-                      {h}
+                      {part.text}
+                      {/* Gold underline accent */}
+                      <span
+                        className="absolute bottom-0 left-0 w-full h-[2px] sm:h-[3px] rounded-full"
+                        style={{
+                          background: 'linear-gradient(90deg, #C9A96E 0%, #D4B87A 50%, transparent 100%)',
+                        }}
+                      />
                     </span>
-                  ))}
-                </div>
+                  ) : (
+                    <span key={i}>{part.text}</span>
+                  )
+                )}
+              </h1>
 
-                {/* CTAs */}
-                <div className="flex flex-wrap items-center gap-2.5 sm:gap-3.5 pt-1">
-                  <Link
-                    to={active.ctaPrimary.path}
-                    className="group inline-flex items-center gap-2 px-5 py-2.5 sm:px-7 sm:py-3.5 bg-[#C9A96E] hover:bg-[#D4B87A] text-[#0A0A0A] text-[11px] sm:text-xs font-bold tracking-[0.15em] uppercase rounded transition-all duration-300 shadow-[0_4px_25px_rgba(201,169,110,0.35)] hover:shadow-[0_4px_40px_rgba(201,169,110,0.55)] cursor-pointer"
-                  >
-                    {active.ctaPrimary.label}
-                    <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 transition-transform group-hover:translate-x-1" />
-                  </Link>
-                  <Link
-                    to={active.ctaSecondary.path}
-                    className="px-5 py-2.5 sm:px-7 sm:py-3.5 border border-[rgba(255,255,255,0.25)] hover:border-[#C9A96E] hover:bg-[rgba(201,169,110,0.08)] text-[#FAF6F0] text-[11px] sm:text-xs font-medium tracking-[0.15em] uppercase rounded transition-all duration-300 cursor-pointer backdrop-blur-sm"
-                  >
-                    {active.ctaSecondary.label}
-                  </Link>
-                </div>
+              {/* Subtitle */}
+              <p className="text-xs sm:text-sm md:text-[15px] text-[#E0D8C8]/85 font-sans font-light leading-relaxed max-w-lg line-clamp-2 sm:line-clamp-none">
+                {active.subtitle}
+              </p>
 
-                {/* Trust line */}
-                <div className="flex items-center gap-2.5 sm:gap-4 pt-2 sm:pt-3 text-[9px] sm:text-[10px] tracking-widest uppercase text-[#C9A96E]/75 font-sans flex-wrap">
-                  <span>✦ Sanitized &amp; Dry Cleaned</span>
-                  <span className="w-px h-3 bg-[#C9A96E]/30 hidden sm:inline-block" />
-                  <span>✦ Custom Tailored Fit</span>
-                  <span className="w-px h-3 bg-[#C9A96E]/30 hidden sm:inline-block" />
-                  <span>✦ Pan India Delivery</span>
-                </div>
-              </motion.div>
-            </AnimatePresence>
+              {/* Highlight chips */}
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 pt-0.5">
+                {active.highlights.map((h, i) => (
+                  <span
+                    key={i}
+                    className="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-full text-[9px] sm:text-[10px] font-semibold tracking-wider uppercase border border-[rgba(201,169,110,0.3)] bg-[rgba(201,169,110,0.08)] text-[#C9A96E] backdrop-blur-sm"
+                  >
+                    {h}
+                  </span>
+                ))}
+              </div>
+
+              {/* CTAs */}
+              <div className="flex flex-wrap items-center gap-2.5 sm:gap-3.5 pt-1">
+                <Link
+                  to={active.ctaPrimary.path}
+                  className="group inline-flex items-center gap-2 px-5 py-2.5 sm:px-7 sm:py-3.5 bg-[#C9A96E] hover:bg-[#D4B87A] text-[#0A0A0A] text-[11px] sm:text-xs font-bold tracking-[0.15em] uppercase rounded transition-all duration-300 shadow-[0_4px_25px_rgba(201,169,110,0.35)] hover:shadow-[0_4px_40px_rgba(201,169,110,0.55)] cursor-pointer"
+                >
+                  {active.ctaPrimary.label}
+                  <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 transition-transform group-hover:translate-x-1" />
+                </Link>
+                <Link
+                  to={active.ctaSecondary.path}
+                  className="px-5 py-2.5 sm:px-7 sm:py-3.5 border border-[rgba(255,255,255,0.25)] hover:border-[#C9A96E] hover:bg-[rgba(201,169,110,0.08)] text-[#FAF6F0] text-[11px] sm:text-xs font-medium tracking-[0.15em] uppercase rounded transition-all duration-300 cursor-pointer backdrop-blur-sm"
+                >
+                  {active.ctaSecondary.label}
+                </Link>
+              </div>
+
+              {/* Trust line */}
+              <div className="flex items-center gap-2.5 sm:gap-4 pt-2 sm:pt-3 text-[9px] sm:text-[10px] tracking-widest uppercase text-[#C9A96E]/75 font-sans flex-wrap">
+                <span>✦ Sanitized &amp; Dry Cleaned</span>
+                <span className="w-px h-3 bg-[#C9A96E]/30 hidden sm:inline-block" />
+                <span>✦ Custom Tailored Fit</span>
+                <span className="w-px h-3 bg-[#C9A96E]/30 hidden sm:inline-block" />
+                <span>✦ Pan India Delivery</span>
+              </div>
+            </div>
           </div>
         </div>
       </div>

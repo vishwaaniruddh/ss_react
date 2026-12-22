@@ -24,6 +24,10 @@ export default function useProducts({
   page = 1,
   minPrice,
   maxPrice,
+  color,
+  mode,
+  occasion,
+  size,
   sort = 'sku_desc',
   enabled = true,
 } = {}) {
@@ -50,7 +54,7 @@ export default function useProducts({
     setIsLoading(true)
     setError(null)
 
-    getProducts({ category, type, search, page, minPrice, maxPrice, sort, signal: controller.signal })
+    getProducts({ category, type, search, page, minPrice, maxPrice, color, mode, occasion, size, sort, signal: controller.signal })
       .then((result) => {
         if (cancelled) return
         setItems(result.items)
@@ -70,7 +74,7 @@ export default function useProducts({
       cancelled = true
       controller.abort()
     }
-  }, [category, type, search, page, minPrice, maxPrice, sort, enabled, refreshKey])
+  }, [category, type, search, page, minPrice, maxPrice, color, mode, occasion, size, sort, enabled, refreshKey])
 
   const refetch = () => setRefreshKey((k) => k + 1)
 

@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Link } from 'react-router-dom'
-import { Search, X, ArrowUpRight, TrendingUp } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { Search, X, ArrowUpRight, TrendingUp, Sparkles } from 'lucide-react'
 import useStore from '@/store/useStore'
 import useProductSearch from '@/hooks/useProductSearch'
 import ProductImage from '@/components/ui/ProductImage'
 import { formatPrice, productUrl } from '@/utils/helpers'
+import { trackSearch } from '@/utils/analyticsTracking'
+import { trackSearchClick } from '@/utils/api'
 
 /**
  * Curated suggestion strings — surfaced when the input is empty so the
@@ -40,6 +42,7 @@ const RESULT_LIMIT = 8
 export default function SearchOverlay() {
   const isSearchOpen = useStore((s) => s.isSearchOpen)
   const toggleSearch = useStore((s) => s.toggleSearch)
+  const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const inputRef = useRef(null)
 
@@ -74,7 +77,7 @@ export default function SearchOverlay() {
   }, [isSearchOpen])
 
   // Debounced API search — only fires while the overlay is actually open.
-  const { items: results, pagination, isLoading, error } = useProductSearch({
+  const { items: results, pagination, meta: searchMeta, popularSearches: livePopular, isLoading, error } = useProductSearch({
     query,
     limit: RESULT_LIMIT,
     enabled: isSearchOpen,
@@ -83,6 +86,25 @@ export default function SearchOverlay() {
   const trimmed = query.trim()
   const hasQuery = trimmed.length > 0
   const totalCount = pagination?.total ?? results.length
+  const suggestedTerms = livePopular.length > 0 ? livePopular : POPULAR_SEARCHES
+  const matchedCategories = searchMeta?.matched_categories || []
+  const filterChips = searchMeta?.filter_chips || []
+  const didYouMean = searchMeta?.did_you_mean && searchMeta.did_you_mean.toLowerCase() !== trimmed.toLowerCase()
+    ? searchMeta.did_you_mean
+    : ''
+
+  const handleSubmit = (e) => {
+    e.preventDefault()
+    if (!trimmed) return
+    toggleSearch()
+    navigate(`/shop?q=${encodeURIComponent(trimmed)}`)
+  }
+
+  useEffect(() => {
+    if (!isSearchOpen || trimmed.length < 2) return
+    const timer = setTimeout(() => trackSearch(trimmed), 900)
+    return () => clearTimeout(timer)
+  }, [isSearchOpen, trimmed])
 
   return (
     <AnimatePresence>
@@ -138,7 +160,8 @@ export default function SearchOverlay() {
                   </button>
                 </div>
 
-                <label
+                <form
+                  onSubmit={handleSubmit}
                   className="flex items-center gap-4 pb-4"
                   style={{ borderBottom: '1px solid rgba(201, 169, 110, 0.25)' }}
                 >
@@ -174,6 +197,7 @@ export default function SearchOverlay() {
 
                   {hasQuery && (
                     <button
+                      type="button"
                       onClick={() => {
                         setQuery('')
                         inputRef.current?.focus()
@@ -184,7 +208,7 @@ export default function SearchOverlay() {
                       Clear
                     </button>
                   )}
-                </label>
+                </form>
               </div>
             </div>
 
@@ -202,7 +226,7 @@ export default function SearchOverlay() {
                         <TrendingUp size={14} /> Popular Searches
                       </p>
                       <div className="flex flex-wrap gap-2">
-                        {POPULAR_SEARCHES.map((term) => (
+                        {suggestedTerms.map((term) => (
                           <button
                             key={term}
                             onClick={() => {
@@ -282,30 +306,103 @@ export default function SearchOverlay() {
                 )}
 
                 {hasQuery && !error && !isLoading && results.length === 0 && (
-                  <div className="text-center pt-16 pb-16">
+                  <div className="text-center pt-14 pb-14">
                     <p className="heading-sm mb-3" style={{ color: 'var(--color-ivory)' }}>
                       No pieces match “{trimmed}”
                     </p>
-                    <p className="body-sm" style={{ color: 'var(--color-ivory-muted)' }}>
-                      Try a different keyword or browse our full collection.
-                    </p>
-                    <Link
-                      to="/shop"
-                      onClick={toggleSearch}
-                      className="inline-flex items-center gap-2 mt-8 pt-3 pb-3 pl-6 pr-6 rounded-full text-xs tracking-[0.15em] uppercase"
+                    {didYouMean ? (
+                      <p className="body-sm mb-4" style={{ color: 'var(--color-ivory-muted)' }}>
+                        Did you mean{' '}
+                        <button
+                          type="button"
+                          onClick={() => setQuery(didYouMean)}
+                          className="underline font-medium"
+                          style={{ color: 'var(--color-gold)' }}
+                        >
+                          {didYouMean}
+                        </button>
+                        ?
+                      </p>
+                    ) : (
+                      <p className="body-sm" style={{ color: 'var(--color-ivory-muted)' }}>
+                        Press Enter for full AI-assisted search or browse our collections.
+                      </p>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleSubmit}
+                      className="inline-flex items-center gap-2 mt-6 pt-3 pb-3 pl-6 pr-6 rounded-full text-xs tracking-[0.15em] uppercase"
                       style={{
                         background: 'var(--color-gold)',
                         color: 'var(--color-obsidian)',
                         fontFamily: 'var(--font-sans)',
                       }}
                     >
-                      Browse All <ArrowUpRight size={14} />
-                    </Link>
+                      Ask AI Search for “{trimmed}” <ArrowUpRight size={14} />
+                    </button>
                   </div>
                 )}
 
                 {hasQuery && !error && results.length > 0 && (
                   <>
+                    {(filterChips.length > 0 || matchedCategories.length > 0 || didYouMean) && (
+                      <div className="mb-5 flex flex-col gap-3">
+                        {didYouMean && (
+                          <div className="text-xs" style={{ color: 'var(--color-ivory-muted)' }}>
+                            Also matching spelling:{' '}
+                            <button
+                              type="button"
+                              onClick={() => setQuery(didYouMean)}
+                              className="underline font-medium"
+                              style={{ color: 'var(--color-gold)' }}
+                            >
+                              {didYouMean}
+                            </button>
+                          </div>
+                        )}
+                        {filterChips.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-[11px] uppercase tracking-[0.14em] flex items-center gap-1" style={{ color: 'var(--color-gold)' }}>
+                              <Sparkles size={12} /> Detected:
+                            </span>
+                            {filterChips.map((chip) => (
+                              <span
+                                key={`${chip.key}-${chip.value}`}
+                                className="px-2.5 py-1 rounded-full text-[11px]"
+                                style={{
+                                  background: 'rgba(201, 169, 110, 0.12)',
+                                  border: '1px solid rgba(201, 169, 110, 0.3)',
+                                  color: 'var(--color-ivory)',
+                                }}
+                              >
+                                {chip.label}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        {matchedCategories.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-[11px] uppercase tracking-[0.14em]" style={{ color: 'var(--color-ivory-muted)' }}>
+                              Collections:
+                            </span>
+                            {matchedCategories.map((cat) => (
+                              <Link
+                                key={cat.path}
+                                to={cat.path}
+                                onClick={toggleSearch}
+                                className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs transition-colors"
+                                style={{
+                                  border: '1px solid rgba(201, 169, 110, 0.25)',
+                                  color: 'var(--color-gold)',
+                                }}
+                              >
+                                {cat.label} <ArrowUpRight size={12} />
+                              </Link>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
                     <div className="flex items-center justify-between mb-6">
                       <p className="label-text" style={{ color: 'var(--color-ivory-muted)' }}>
                         Showing {results.length} of {totalCount}{' '}
@@ -340,7 +437,13 @@ export default function SearchOverlay() {
                             visible: { opacity: 1, y: 0, transition: { duration: 0.35 } },
                           }}
                         >
-                          <ResultCard product={product} onNavigate={toggleSearch} />
+                          <ResultCard
+                            product={product}
+                            onNavigate={() => {
+                              trackSearchClick({ query: trimmed, productId: product.id, sku: product.code })
+                              toggleSearch()
+                            }}
+                          />
                         </motion.div>
                       ))}
                     </motion.div>

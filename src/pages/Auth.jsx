@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion'
 import { useState, useEffect } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams, useLocation } from 'react-router-dom'
 import {
   Eye, EyeOff, Mail, Lock, User, Phone, ArrowRight, CheckCircle2, Sparkles, AlertTriangle,
 } from 'lucide-react'
@@ -374,11 +374,21 @@ const benefits = [
 ]
 
 export default function Auth() {
+  const location = useLocation()
+  const isRegisterRoute = location.pathname.includes('register')
   // Mobile uses a tab toggle; desktop shows both panes side by side.
-  const [mobileMode, setMobileMode] = useState('login')
+  const [mobileMode, setMobileMode] = useState(() => (isRegisterRoute ? 'register' : 'login'))
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const { checkSession, isLoggedIn } = useAuth()
+
+  useEffect(() => {
+    if (location.pathname.includes('register')) {
+      setMobileMode('register')
+    } else if (location.pathname.includes('login')) {
+      setMobileMode('login')
+    }
+  }, [location.pathname])
 
   // Handle OAuth callbacks — user returns with ?login={provider}_success
   useEffect(() => {
