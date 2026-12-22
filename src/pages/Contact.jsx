@@ -8,6 +8,8 @@ import SplitText from '@/components/ui/SplitText'
 import Button from '@/components/ui/Button'
 import { fadeInUp, staggerContainer, staggerItem } from '@/animations/variants'
 
+import { API_BASE_URL } from '@/utils/api'
+
 const STUDIO_ADDRESS_LINES = [
   'Shyamkamal Building B/1, Office No. 104,',
   '1st Floor, Agarwal Market,',
@@ -77,23 +79,54 @@ export default function Contact() {
     email: '',
     phone: '',
     subject: SUBJECTS[0],
+    eventDate: '',
     message: '',
+    website: '',
   })
   const [submitted, setSubmitted] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState('')
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
-    setSubmitted(true)
-    setTimeout(() => {
-      setSubmitted(false)
+    if (submitting) return
+    setSubmitError('')
+    setSubmitting(true)
+    try {
+      const res = await fetch(`${API_BASE_URL}/leads.php`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: formData.name,
+          email: formData.email,
+          phone: formData.phone,
+          subject: formData.subject,
+          event_date: formData.eventDate,
+          message: formData.message,
+          website: formData.website,
+          source: 'contact_form',
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || data?.status !== 'success') {
+        throw new Error(data?.message || 'Unable to send your message right now.')
+      }
+      setSubmitted(true)
       setFormData({
         name: '',
         email: '',
         phone: '',
         subject: SUBJECTS[0],
+        eventDate: '',
         message: '',
+        website: '',
       })
-    }, 2500)
+      setTimeout(() => setSubmitted(false), 5000)
+    } catch (err) {
+      setSubmitError(err?.message || 'Unable to submit enquiry. Please message us on WhatsApp.')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   const handleChange = (e) =>
@@ -399,12 +432,13 @@ export default function Contact() {
                 </div>
                 <div>
                   <label className={labelClass} style={labelStyle} htmlFor="contact-phone">
-                    Phone
+                    Phone / WhatsApp
                   </label>
                   <input
                     id="contact-phone"
                     name="phone"
                     type="tel"
+                    required
                     value={formData.phone}
                     onChange={handleChange}
                     className="w-full pl-4 pr-4 pt-3 pb-3 rounded-lg text-sm outline-none transition-all duration-300 focus:ring-1 focus:ring-gold/30 focus:border-gold/50"
@@ -430,6 +464,30 @@ export default function Contact() {
                     ))}
                   </select>
                 </div>
+                <div className="sm:col-span-2">
+                  <label className={labelClass} style={labelStyle} htmlFor="contact-event-date">
+                    Occasion / Event Date <span className="opacity-50 normal-case tracking-normal">(Optional)</span>
+                  </label>
+                  <input
+                    id="contact-event-date"
+                    name="eventDate"
+                    type="date"
+                    value={formData.eventDate}
+                    onChange={handleChange}
+                    className="w-full pl-4 pr-4 pt-3 pb-3 rounded-lg text-sm outline-none transition-all duration-300 focus:ring-1 focus:ring-gold/30 focus:border-gold/50"
+                    style={inputStyle}
+                  />
+                </div>
+                <input
+                  type="text"
+                  name="website"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={formData.website}
+                  onChange={handleChange}
+                  style={{ display: 'none' }}
+                  aria-hidden="true"
+                />
               </div>
 
               <div className="mb-6">
@@ -449,9 +507,17 @@ export default function Contact() {
                 />
               </div>
 
-              <Button type="submit" variant="primary" size="lg" id="contact-submit">
+              {submitError && (
+                <p className="text-xs mb-4" style={{ color: '#f87171' }}>
+                  {submitError}
+                </p>
+              )}
+
+              <Button type="submit" variant="primary" size="lg" id="contact-submit" disabled={submitting}>
                 {submitted ? (
-                  '✓ Message Sent — We will be in touch'
+                  '✓ Enquiry Saved — Our Concierge Will Call Shortly'
+                ) : submitting ? (
+                  'Sending Enquiry…'
                 ) : (
                   <>
                     <Send size={14} /> Send Message
