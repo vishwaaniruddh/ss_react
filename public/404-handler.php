@@ -145,6 +145,7 @@ function ss_offer_return_policy_schema(): array {
 
 function ss_clean_text(?string $html, int $maxLen = 0): string {
     $text = html_entity_decode(strip_tags((string)$html), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    $text = (string)preg_replace('/\?(?=\d{2,})/u', '₹', $text);
     $text = trim((string)preg_replace('/\s+/', ' ', $text));
     if ($maxLen > 0 && mb_strlen($text) > $maxLen) {
         return mb_substr($text, 0, $maxLen - 3) . '...';
@@ -400,7 +401,7 @@ $categoryMetaMap = [
     '/contact' => [
         'title' => 'Contact & Visit Our Mumbai Studio | Sri Shringarr',
         'h1' => 'Contact Sri Shringarr — Vile Parle East, Mumbai',
-        'desc' => 'Visit Shyamkamal Building B/1, Office 104, Vile Parle East, Mumbai or call +91 93242 43011 for bridal styling and rental bookings.',
+        'desc' => 'Visit Shyamkamal Building B/1, Office 104, Vile Parle East, Mumbai (Tue–Sun, 11 AM–8 PM; Closed Monday) or call +91 74004 13163 for bridal styling & bookings.',
     ],
     '/blogs' => [
         'title' => 'Bridal Fashion & Jewellery Journal | Sri Shringarr',
@@ -788,7 +789,7 @@ if (preg_match('#^/product/(?:(.*)-)?(\d+)$#', $requestUri, $matches)) {
             }
             $pageType = 'product';
 
-            $metaTitleOverride = trim((string)($fullProduct['meta_title'] ?? $fallbackRow['meta_title'] ?? ''));
+            $metaTitleOverride = ss_clean_text((string)($fullProduct['meta_title'] ?? $fallbackRow['meta_title'] ?? ''));
             $title = $metaTitleOverride !== ''
                 ? $metaTitleOverride
                 : "{$productName} — Rent & Buy {$categoryLabel} | Sri Shringarr";

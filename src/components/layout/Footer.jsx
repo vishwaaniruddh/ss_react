@@ -228,12 +228,12 @@ export default function Footer() {
 
             <div className="flex flex-col gap-1.5 mb-5">
               <a
-                href="tel:+919324243011"
+                href="tel:+917400413163"
                 className="inline-flex items-center gap-2 text-[12px] transition-colors duration-300 hover:text-gold"
                 style={{ color: 'var(--color-ivory-muted)' }}
               >
                 <Phone size={12} strokeWidth={1.5} style={{ color: 'var(--color-gold)' }} />
-                <span>+91 93242 43011</span>
+                <span>+91 74004 13163</span>
               </a>
               <a
                 href="mailto:support@srishringarr.com"
