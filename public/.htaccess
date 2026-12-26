@@ -5,7 +5,16 @@ DirectoryIndex index.html index.php
   RewriteEngine On
   RewriteBase /
 
-  # Canonicalize www -> non-www + HTTPS in a single 301 hop (skip local dev hosts)
+  # 1. Return 410 Gone IMMEDIATELY (even on www./http://, zero 301 hop!) for legacy spam URLs
+  RewriteRule ^index\.php/.+ - [G,L]
+  RewriteRule ^shop/.+ - [G,L]
+  RewriteRule ^cate-[0-9]+ - [G,L]
+  RewriteRule ^contents/event/ - [G,L]
+
+  RewriteCond %{QUERY_STRING} ^([a-z]?[0-9]{5,}|shop/|pg/|pw/|cate-|product/|cart/) [NC]
+  RewriteRule ^(?:index\.php)?$ - [G,L]
+
+  # 2. Canonicalize www -> non-www + HTTPS in a single 301 hop (skip local dev hosts)
   RewriteCond %{HTTP_HOST} ^www\.(.+)$ [NC]
   RewriteRule ^ https://%1%{REQUEST_URI} [R=301,L]
 
@@ -13,21 +22,17 @@ DirectoryIndex index.html index.php
   RewriteCond %{HTTPS} off
   RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
 
-  # Return 410 Gone immediately for legacy Japanese/spam-injected URLs so Google purges them fast
-  RewriteRule ^index\.php/.+ - [G,L]
-  RewriteRule ^shop/.+ - [G,L]
-
-  RewriteCond %{QUERY_STRING} ^([a-z]?[0-9]{5,}|shop/|pw/|cate-|product/|cart/) [NC]
-  RewriteRule ^(?:index\.php)?$ - [G,L]
-
   # Canonicalize bare /index.php (no spam query) -> / so index.php is never indexed blank
   RewriteCond %{QUERY_STRING} ^$
   RewriteRule ^index\.php$ /? [R=301,L]
 
+  # Strip legacy query string on blog_detail.php -> /blogs cleanly
+  RewriteRule ^blog_detail\.php$ /blogs? [R=301,L]
+
   # Legacy URL redirects (301 permanent redirects)
   Redirect 301 /information/privacy_policy.html /privacy-policy
   Redirect 301 /bugadi_earring_on_rent /jewellery/earrings
-  Redirect 301 /blog_detail.php /blogs
+  Redirect 301 /rent_earrings_imitation_jewellery /jewellery/earrings
   Redirect 301 /login.php /auth
   Redirect 301 /yn/client_diary.php /client-diary
   Redirect 301 /register.php /auth

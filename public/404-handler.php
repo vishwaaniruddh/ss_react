@@ -55,8 +55,8 @@ if ($requestUri === '') {
 }
 
 $rawQuery = (string)($_SERVER['QUERY_STRING'] ?? '');
-$isSpamGone = (bool)preg_match('#^/(?:shop/|index\.php(?:/|$))#i', $requestUri)
-    || (bool)preg_match('/^(?:[a-z]?[0-9]{5,}|shop\/|pw\/|cate-|product\/|cart\/)/i', $rawQuery);
+$isSpamGone = (bool)preg_match('#^/(?:shop/|index\.php(?:/|$)|cate-[0-9]+|contents/event/)#i', $requestUri)
+    || (bool)preg_match('/^(?:[a-z]?[0-9]{5,}|shop\/|pg\/|pw\/|cate-|product\/|cart\/)/i', $rawQuery);
 
 $isValidRoute = !$isSpamGone && in_array($requestUri, $validExactRoutes, true);
 if (!$isValidRoute && !$isSpamGone) {
@@ -151,6 +151,149 @@ function ss_clean_text(?string $html, int $maxLen = 0): string {
         return mb_substr($text, 0, $maxLen - 3) . '...';
     }
     return $text;
+}
+
+/**
+ * Extract readable non-ASCII (Hindi / Marathi / Gujarati) keywords from seo_meta
+ * so multilingual search terms appear visibly in semantic HTML (not hidden only in meta keywords).
+ */
+function ss_extract_multilingual_terms(string $rawKeywords, int $limit = 10): array {
+    if ($rawKeywords === '' || !preg_match('/[\x{0900}-\x{097F}\x{0A80}-\x{0AFF}]/u', $rawKeywords)) {
+        return [];
+    }
+    $parts = preg_split('/[,;|]+/u', $rawKeywords) ?: [];
+    $out = [];
+    foreach ($parts as $p) {
+        $p = trim(preg_replace('/\s+/u', ' ', (string)$p));
+        if ($p !== '' && preg_match('/[\x{0900}-\x{097F}\x{0A80}-\x{0AFF}]/u', $p)) {
+            if (!in_array($p, $out, true)) {
+                $out[] = $p;
+            }
+            if (count($out) >= $limit) {
+                break;
+            }
+        }
+    }
+    return $out;
+}
+
+function ss_render_multilingual_section(string $rawKeywords): string {
+    $terms = ss_extract_multilingual_terms($rawKeywords, 10);
+    if (empty($terms)) {
+        return '';
+    }
+    $joined = htmlspecialchars(implode(' · ', $terms), ENT_QUOTES, 'UTF-8');
+    return '<section style="margin:24px 0 0;padding-top:16px;border-top:1px solid #262626;font-size:13px;color:#BDB4A5;line-height:1.7;">'
+        . '<h2 style="font-family:Cinzel,serif;font-size:16px;color:#FAF6F0;margin:0 0 6px;">Popular Regional Searches (हिंदी / मराठी / ગુજરાતી)</h2>'
+        . '<p style="margin:0;">Available for rent &amp; buy in Mumbai (Vile Parle East) with pan-India delivery — ' . $joined . '.</p>'
+        . '</section>';
+}
+
+function ss_trim_title(string $t, int $maxLen = 62): string {
+    $t = trim(preg_replace('/\s+/', ' ', $t));
+    if (mb_strlen($t) <= $maxLen) {
+        return $t;
+    }
+    // Trim cleanly before word boundary without breaking "| Sri Shringarr" suffix when possible
+    if (preg_match('/^(.*?)\s*\|\s*Sri Shringarr$/i', $t, $m)) {
+        $base = trim($m[1]);
+        $budget = $maxLen - 16; // room for " | Sri Shringarr"
+        if ($budget >= 18 && mb_strlen($base) > $budget) {
+            $cut = mb_substr($base, 0, $budget);
+            $sp = mb_strrpos($cut, ' ');
+            if ($sp !== false && $sp >= 12) $cut = mb_substr($cut, 0, $sp);
+            $cut = rtrim($cut, " ,-:—–|&");
+            $cut = preg_replace('/\s+(?:in|of|for|and|with|at|on|to|by|the|a|an|&)$/i', '', $cut);
+            return rtrim((string)$cut, " ,-:—–|&") . ' | Sri Shringarr';
+        }
+    }
+    return $t;
+}
+
+function ss_build_similar_products_html($con, string $resolvedType, int $productId, int $groupId, string $nameHint, string $siteOrigin): string {
+    if (!$con) return '';
+    $kw = '';
+    foreach (['lehenga', 'gown', 'kundan', 'polki', 'vilandi', 'diamond', 'bangle', 'earring', 'tikka', 'mathapatti', 'kamarpatta', 'necklace', 'saree', 'choker', 'haar'] as $tok) {
+        if (stripos($nameHint, $tok) !== false) {
+            $kw = $tok;
+            break;
+        }
+    }
+    $items = [];
+    if ($resolvedType === 'garments') {
+        $whereParts = ["gproduct_id <> {$productId}", "TRIM(IFNULL(gproduct_name,'')) <> ''", "TRIM(IFNULL(gproduct_image,'')) <> ''", "gproduct_image NOT LIKE '%default.jpg%'"];
+        if ($groupId > 0) {
+            $res = @mysqli_query($con, "SELECT gproduct_id AS id, gproduct_name AS name, gproduct_image AS image, rent_price, sales_price FROM garment_product WHERE " . implode(' AND ', $whereParts) . " AND garment_id = {$groupId} ORDER BY gproduct_id DESC LIMIT 6");
+            if ($res) while ($r = mysqli_fetch_assoc($res)) $items[] = $r;
+        }
+        if (count($items) < 6 && $kw !== '') {
+            $kwEsc = mysqli_real_escape_string($con, $kw);
+            $res = @mysqli_query($con, "SELECT gproduct_id AS id, gproduct_name AS name, gproduct_image AS image, rent_price, sales_price FROM garment_product WHERE " . implode(' AND ', $whereParts) . " AND LOWER(gproduct_name) LIKE '%{$kwEsc}%' ORDER BY gproduct_id DESC LIMIT 6");
+            if ($res) while ($r = mysqli_fetch_assoc($res)) {
+                if (count($items) >= 6) break;
+                if (!in_array((int)$r['id'], array_map('intval', array_column($items, 'id')), true)) $items[] = $r;
+            }
+        }
+        if (count($items) < 6) {
+            $res = @mysqli_query($con, "SELECT gproduct_id AS id, gproduct_name AS name, gproduct_image AS image, rent_price, sales_price FROM garment_product WHERE " . implode(' AND ', $whereParts) . " ORDER BY gproduct_id DESC LIMIT 6");
+            if ($res) while ($r = mysqli_fetch_assoc($res)) {
+                if (count($items) >= 6) break;
+                if (!in_array((int)$r['id'], array_map('intval', array_column($items, 'id')), true)) $items[] = $r;
+            }
+        }
+    } else {
+        $whereParts = ["product_id <> {$productId}", "TRIM(IFNULL(product_name,'')) <> ''", "TRIM(IFNULL(product_image,'')) <> ''", "product_image NOT LIKE '%default.jpg%'"];
+        if ($groupId > 0) {
+            $res = @mysqli_query($con, "SELECT product_id AS id, product_name AS name, product_image AS image, rent_price, sales_price FROM product WHERE " . implode(' AND ', $whereParts) . " AND subcat_id = {$groupId} ORDER BY product_id DESC LIMIT 6");
+            if ($res) while ($r = mysqli_fetch_assoc($res)) $items[] = $r;
+        }
+        if (count($items) < 6 && $kw !== '') {
+            $kwEsc = mysqli_real_escape_string($con, $kw);
+            $res = @mysqli_query($con, "SELECT product_id AS id, product_name AS name, product_image AS image, rent_price, sales_price FROM product WHERE " . implode(' AND ', $whereParts) . " AND LOWER(product_name) LIKE '%{$kwEsc}%' ORDER BY product_id DESC LIMIT 6");
+            if ($res) while ($r = mysqli_fetch_assoc($res)) {
+                if (count($items) >= 6) break;
+                if (!in_array((int)$r['id'], array_map('intval', array_column($items, 'id')), true)) $items[] = $r;
+            }
+        }
+        if (count($items) < 6) {
+            $res = @mysqli_query($con, "SELECT product_id AS id, product_name AS name, product_image AS image, rent_price, sales_price FROM product WHERE " . implode(' AND ', $whereParts) . " ORDER BY product_id DESC LIMIT 6");
+            if ($res) while ($r = mysqli_fetch_assoc($res)) {
+                if (count($items) >= 6) break;
+                if (!in_array((int)$r['id'], array_map('intval', array_column($items, 'id')), true)) $items[] = $r;
+            }
+        }
+    }
+
+    if (empty($items)) return '';
+    $cards = '';
+    foreach ($items as $it) {
+        $id = (int)$it['id'];
+        $nm = trim((string)$it['name']);
+        $sl = ss_slugify($nm);
+        if ($id <= 0 || $sl === '') continue;
+        $href = $siteOrigin . '/product/' . $sl . '-' . $id;
+        $im = ss_normalize_image_url((string)$it['image'], $siteOrigin);
+        $valid = ss_filter_and_sort_images([$im], $siteOrigin);
+        $im = $valid[0] ?? $im;
+        $rp = (float)($it['rent_price'] ?? 0);
+        $sp = (float)($it['sales_price'] ?? 0);
+        $pl = implode(' · ', array_filter([
+            $rp > 0 ? 'Rent ' . ss_format_inr($rp) : '',
+            $sp > 0 ? 'Buy ' . ss_format_inr($sp) : '',
+        ]));
+        $cards .= '<article style="background:#141414;border:1px solid #262626;border-radius:8px;overflow:hidden;padding:10px;">'
+            . '<a href="' . htmlspecialchars($href, ENT_QUOTES, 'UTF-8') . '" style="color:inherit;text-decoration:none;">'
+            . '<img src="' . htmlspecialchars($im, ENT_QUOTES, 'UTF-8') . '" alt="' . htmlspecialchars($nm, ENT_QUOTES, 'UTF-8') . '" loading="lazy" width="320" height="400" style="width:100%;height:200px;object-fit:cover;border-radius:4px;" />'
+            . '<h3 style="font-size:13px;color:#FAF6F0;margin:8px 0 4px;">' . htmlspecialchars($nm, ENT_QUOTES, 'UTF-8') . '</h3>'
+            . ($pl !== '' ? '<p style="font-size:12px;color:#C9A96E;margin:0;">' . htmlspecialchars($pl, ENT_QUOTES, 'UTF-8') . '</p>' : '')
+            . '</a></article>';
+    }
+    return $cards !== ''
+        ? '<section style="margin:36px 0 0;padding-top:24px;border-top:1px solid #262626;">'
+            . '<h2 style="font-family:Cinzel,serif;font-size:20px;color:#FAF6F0;margin:0 0 16px;">Similar Designs You May Like</h2>'
+            . '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px;">' . $cards . '</div>'
+            . '</section>'
+        : '';
 }
 
 function ss_normalize_image_url(?string $raw, string $siteOrigin): string {
@@ -288,7 +431,7 @@ $orgSchema = [
 ];
 
 // Page metadata state
-$title = 'Sri Shringarr | Bridal Jewellery & Designer Outfits on Rent';
+$title = 'Sri Shringarr | Bridal Lehengas & Jewellery on Rent';
 $description = 'Rent or buy bridal lehengas, evening gowns, Kundan, Polki & AD jewellery at Sri Shringarr Mumbai. Custom-fitted luxury rentals delivered across India.';
 $keywords = 'bridal jewellery on rent, bridal lehenga on rent Mumbai, Kundan jewellery rental, designer gown on rent, Sri Shringarr';
 $imageUrl = $SITE_ORIGIN . '/banners/rental-collection.jpg';
@@ -296,8 +439,18 @@ $preloadProductImage = '';
 $canonicalUrl = $SITE_ORIGIN . ($requestUri === '/' ? '/' : $requestUri);
 $pageType = 'website';
 $robotsContent = $isValidRoute ? 'index, follow, max-image-preview:large' : 'noindex, follow';
-if (!empty($_GET['days'])) {
+$hasNoindexQuery = !empty($_GET['days'])
+    || !empty($_GET['sku'])
+    || !empty($_GET['search'])
+    || !empty($_GET['sort'])
+    || !empty($_GET['color'])
+    || !empty($_GET['filter'])
+    || (isset($_GET['page']) && (int)$_GET['page'] > 1);
+if ($isValidRoute && $hasNoindexQuery) {
     $robotsContent = 'noindex, follow';
+    if (!headers_sent()) {
+        header('X-Robots-Tag: noindex, follow');
+    }
 }
 $schemas = [];
 $ssrBodyHtml = '';
@@ -651,12 +804,12 @@ if (preg_match('#^/product/(?:(.*)-)?(\d+)$#', $requestUri, $matches)) {
         $jRow = null;
         $gRow = null;
 
-        $jr = @mysqli_query($con, "SELECT product_id AS id, product_name AS name, product_code AS code, product_desc AS description, short_desc, meta_title, meta_description, meta_keywords, product_image AS image, sales_price, rent_price, deposit, price_source, availability, brand_name, size_avail FROM product WHERE product_id = $productId LIMIT 1");
+        $jr = @mysqli_query($con, "SELECT product_id AS id, product_name AS name, product_code AS code, product_desc AS description, short_desc, meta_title, meta_description, meta_keywords, product_image AS image, sales_price, rent_price, deposit, price_source, availability, brand_name, brand_color, size_avail, subcat_id, categories_id FROM product WHERE product_id = $productId LIMIT 1");
         if ($jr && mysqli_num_rows($jr) > 0) {
             $jRow = mysqli_fetch_assoc($jr);
         }
 
-        $gr = @mysqli_query($con, "SELECT gproduct_id AS id, gproduct_name AS name, gproduct_code AS code, gproduct_desc AS description, short_desc, meta_title, meta_description, meta_keywords, gproduct_image AS image, sales_price, rent_price, deposit, price_source, availability, brand_name, size_avail FROM garment_product WHERE gproduct_id = $productId LIMIT 1");
+        $gr = @mysqli_query($con, "SELECT gproduct_id AS id, gproduct_name AS name, gproduct_code AS code, gproduct_desc AS description, short_desc, meta_title, meta_description, meta_keywords, gproduct_image AS image, sales_price, rent_price, deposit, price_source, availability, brand_name, brand_color, size_avail, garment_id FROM garment_product WHERE gproduct_id = $productId LIMIT 1");
         if ($gr && mysqli_num_rows($gr) > 0) {
             $gRow = mysqli_fetch_assoc($gr);
         }
@@ -782,17 +935,18 @@ if (preg_match('#^/product/(?:(.*)-)?(\d+)$#', $requestUri, $matches)) {
                 : ('/product/' . $productId);
             $canonicalUrl = $SITE_ORIGIN . $canonicalPath;
 
-            // Redirect malformed empty-slug URLs like /product/-11237 or /product/11237 to canonical slug
-            if ($urlSlugPrefix === '' && $canonicalSlug !== '' && $canonicalPath !== $requestUri) {
+            // Redirect ALL outdated/mismatched product slugs (e.g. /product/kamar-patta-kp203-13250,
+            // /product/-11237, or /product/11237) to the single canonical URL via 301
+            if ($canonicalSlug !== '' && $canonicalPath !== $requestUri) {
                 header('Location: ' . $canonicalUrl, true, 301);
                 exit;
             }
             $pageType = 'product';
 
             $metaTitleOverride = ss_clean_text((string)($fullProduct['meta_title'] ?? $fallbackRow['meta_title'] ?? ''));
-            $title = $metaTitleOverride !== ''
+            $title = ss_trim_title($metaTitleOverride !== ''
                 ? $metaTitleOverride
-                : "{$productName} — Rent & Buy {$categoryLabel} | Sri Shringarr";
+                : "{$productName} — Rent & Buy {$categoryLabel} | Sri Shringarr", 62);
             $description = $cleanDescMeta;
             $metaKeywordsVal = trim((string)($fullProduct['meta_keywords'] ?? $fallbackRow['meta_keywords'] ?? ''));
             if ($metaKeywordsVal !== '') {
@@ -885,7 +1039,82 @@ if (preg_match('#^/product/(?:(.*)-)?(\d+)$#', $requestUri, $matches)) {
                 $priceLines .= '<p style="margin:0 0 12px 0;font-size:13px;color:#A8A095;">MRP: ' . ss_format_inr($mrp) . '</p>';
             }
 
-            $stockLabel = $inStock ? 'In Stock — Available for Rent &amp; Purchase' : 'Currently Out of Stock';
+            $stockLabel = $inStock ? 'In Stock — Ready for Mumbai Trial &amp; Pan-India Delivery' : 'Currently Out of Stock';
+            $depositVal = (float)($fullProduct['details']['deposit'] ?? $fallbackRow['deposit'] ?? 0);
+            $rawColor = trim((string)($fullProduct['brand_color'] ?? $fallbackRow['brand_color'] ?? ''));
+            $colorArr = json_decode($rawColor, true);
+            $colorText = is_array($colorArr) ? implode(', ', array_filter(array_map('strval', $colorArr))) : trim($rawColor, " []\"'");
+            $sizeText = trim((string)($fullProduct['size_avail'] ?? $fallbackRow['size_avail'] ?? ''));
+            $availText = $availabilityMode === 'rent' ? 'Rent Only (3–7 Days)' : ($availabilityMode === 'sell' ? 'Buy Only' : 'Available to Rent (3–7 Days) or Buy');
+
+            // Gallery HTML (up to 6 images so Googlebot indexes all product angles)
+            $galleryImgs = array_slice($images, 0, 6);
+            $galleryHtml = '<img src="' . $escImg . '" alt="' . $escName . ' — ' . $escCat . ' at Sri Shringarr" fetchpriority="high" width="520" height="680" style="width:100%;max-width:520px;border-radius:12px;object-fit:cover;background:#141414;" />';
+            if (count($galleryImgs) > 1) {
+                $galleryHtml .= '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:10px;margin-top:12px;max-width:520px;">';
+                foreach (array_slice($galleryImgs, 1) as $gIdx => $gUrl) {
+                    $galleryHtml .= '<img src="' . htmlspecialchars($gUrl, ENT_QUOTES, 'UTF-8') . '" alt="' . $escName . ' — Angle ' . ($gIdx + 2) . ' | Sri Shringarr" loading="lazy" width="160" height="200" style="width:100%;height:120px;object-fit:cover;border-radius:6px;background:#141414;" />';
+                }
+                $galleryHtml .= '</div>';
+            }
+
+            // Product Specifications grid
+            $specRows = [
+                'SKU' => $sku,
+                'Category' => $categoryLabel,
+                'Brand' => $brandName,
+                'Availability' => $availText,
+            ];
+            if ($depositVal > 0 && $availabilityMode !== 'sell') $specRows['Refundable Deposit'] = ss_format_inr($depositVal);
+            if ($colorText !== '') $specRows['Color'] = $colorText;
+            if ($sizeText !== '') $specRows['Size / Fit'] = $sizeText;
+            $specRows['Dispatch & Delivery'] = '1–2 business days dispatch · 3–7 days pan-India delivery';
+            $specRows['Studio Trial'] = 'Shyamkamal Building B/1, Office 104, Agarwal Market, Vile Parle East, Mumbai (Tue–Sun, 11 AM–8 PM; Closed Mondays) · +91 74004 13163';
+
+            $specsHtml = '<dl style="display:grid;grid-template-columns:minmax(130px,auto) 1fr;gap:8px 16px;margin:20px 0 0;padding:16px;background:#141414;border:1px solid #262626;border-radius:8px;font-size:13px;">';
+            foreach ($specRows as $sKey => $sVal) {
+                $specsHtml .= '<dt style="color:#A8A095;font-weight:600;">' . htmlspecialchars($sKey, ENT_QUOTES, 'UTF-8') . '</dt>'
+                    . '<dd style="color:#FAF6F0;margin:0;">' . htmlspecialchars($sVal, ENT_QUOTES, 'UTF-8') . '</dd>';
+            }
+            $specsHtml .= '</dl>';
+
+            // Concise product-level Rent vs Buy & Delivery FAQ + FAQPage JSON-LD
+            $productFaqs = [
+                [
+                    'question' => "How does renting {$productName} work at Sri Shringarr?",
+                    'answer' => "Standard rental duration is 3 days (flexible 3–7 day plans available) with custom fitting and steam sanitization before handover. A refundable security deposit is returned after the item is returned safely.",
+                ],
+                [
+                    'question' => "Can I try {$productName} in Mumbai or order from outside Mumbai?",
+                    'answer' => "Yes! Visit our Vile Parle East showroom (Shyamkamal Building B/1, Office 104, Agarwal Market) Tuesday–Sunday from 11 AM to 8 PM (Closed Mondays), or WhatsApp +91 74004 13163 for video call styling and pan-India courier delivery.",
+                ],
+                [
+                    'question' => "What is your return and shipping policy?",
+                    'answer' => "Orders are dispatched in 1–2 business days with 3–7 days pan-India delivery. Ready-to-buy pieces include a 7-day return window with free return shipping.",
+                ],
+            ];
+            $schemas[] = [
+                '@context' => 'https://schema.org',
+                '@type' => 'FAQPage',
+                'mainEntity' => array_map(static fn($fq) => [
+                    '@type' => 'Question',
+                    'name' => $fq['question'],
+                    'acceptedAnswer' => ['@type' => 'Answer', 'text' => $fq['answer']],
+                ], $productFaqs),
+            ];
+            $faqHtml = '<section style="margin:32px 0 0;padding-top:20px;border-top:1px solid #262626;"><h2 style="font-family:Cinzel,serif;font-size:19px;color:#FAF6F0;margin:0 0 12px;">Rental, Sizing &amp; Delivery FAQs</h2>';
+            foreach ($productFaqs as $fq) {
+                $faqHtml .= '<div style="margin-bottom:12px;"><h3 style="font-size:14px;color:#FAF6F0;margin:0 0 4px;">' . htmlspecialchars($fq['question'], ENT_QUOTES, 'UTF-8') . '</h3><p style="font-size:13px;line-height:1.65;color:#BDB4A5;margin:0;">' . htmlspecialchars($fq['answer'], ENT_QUOTES, 'UTF-8') . '</p></div>';
+            }
+            $faqHtml .= '</section>';
+
+            // Internal cross-links to 6 similar pieces from the same catalog table
+            $groupId = ($resolvedType === 'garments') ? (int)($fallbackRow['garment_id'] ?? 0) : (int)($fallbackRow['subcat_id'] ?? 0);
+            $similarHtml = ss_build_similar_products_html($con, $resolvedType, $productId, $groupId, $productName, $SITE_ORIGIN);
+
+            // Discreet visible multilingual regional summary if seo_meta/meta_keywords contains Devanagari/Gujarati
+            $multilingualHtml = ss_render_multilingual_section($keywords);
+
             $ssrBodyHtml = '<main style="max-width:1120px;margin:0 auto;padding:112px 20px 64px;color:#FAF6F0;background:#0A0A0A;">'
                 . '<nav aria-label="Breadcrumb" style="font-size:12px;color:#A8A095;margin-bottom:20px;">'
                 . '<a href="/" style="color:#A8A095;text-decoration:none;">Home</a> &rsaquo; '
@@ -893,15 +1122,20 @@ if (preg_match('#^/product/(?:(.*)-)?(\d+)$#', $requestUri, $matches)) {
                 . '<span style="color:#C9A96E;">' . $escName . '</span>'
                 . '</nav>'
                 . '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:32px;align-items:start;">'
-                . '<div><img src="' . $escImg . '" alt="' . $escName . ' — ' . $escCat . ' at Sri Shringarr" style="width:100%;max-width:520px;border-radius:12px;object-fit:cover;background:#141414;" /></div>'
+                . '<div>' . $galleryHtml . '</div>'
                 . '<div>'
                 . '<p style="font-size:11px;letter-spacing:0.18em;text-transform:uppercase;color:#C9A96E;margin:0 0 10px 0;">' . $escCat . ' &middot; SKU ' . $escSku . ' &middot; ' . $escBrand . '</p>'
                 . '<h1 style="font-family:Cinzel,serif;font-size:clamp(24px,3.2vw,36px);line-height:1.2;margin:0 0 16px 0;color:#FAF6F0;">' . $escName . '</h1>'
                 . $priceLines
-                . '<p style="font-size:13px;color:#E0D8C8;margin:0 0 20px 0;">' . $stockLabel . '</p>'
-                . '<h2 style="font-family:Cinzel,serif;font-size:18px;margin:24px 0 8px 0;color:#FAF6F0;">About this piece</h2>'
+                . '<p style="font-size:13px;color:#E0D8C8;margin:0 0 16px 0;">' . $stockLabel . '</p>'
+                . '<h2 style="font-family:Cinzel,serif;font-size:18px;margin:20px 0 8px 0;color:#FAF6F0;">About this piece</h2>'
                 . '<p style="font-size:14px;line-height:1.7;color:#E0D8C8;margin:0;">' . $escDescHtml . '</p>'
-                . '</div></div></main>';
+                . $specsHtml
+                . '</div></div>'
+                . $faqHtml
+                . $multilingualHtml
+                . $similarHtml
+                . '</main>';
         }
     }
 }
@@ -1023,35 +1257,132 @@ elseif ($requestUri !== '/') {
     }
 
     if ($matched) {
-        $title = $matched['title'];
+        $title = ss_trim_title($matched['title'], 62);
         $description = $matched['desc'];
         $imageUrl = ss_resolve_category_og_image($requestUri, $SITE_ORIGIN);
-        $showcaseData = ss_build_category_showcase($requestUri, $SITE_ORIGIN);
-        $collectionImages = $showcaseData['images'] ?? [];
-        if (!in_array($imageUrl, $collectionImages, true)) {
-            array_unshift($collectionImages, $imageUrl);
-        }
 
-        $collectionSchema = [
-            '@context' => 'https://schema.org',
-            '@type' => 'CollectionPage',
-            'name' => $matched['h1'],
-            'description' => $matched['desc'],
-            'url' => $canonicalUrl,
-            'image' => array_slice($collectionImages, 0, 5),
-            'primaryImageOfPage' => [
-                '@type' => 'ImageObject',
-                'url' => $collectionImages[0] ?? $imageUrl,
-            ],
-        ];
-        if (!empty($showcaseData['list_items'])) {
-            $collectionSchema['mainEntity'] = [
-                '@type' => 'ItemList',
-                'numberOfItems' => count($showcaseData['list_items']),
-                'itemListElement' => $showcaseData['list_items'],
+        $isCollectionRoute = ($requestUri === '/shop'
+            || strpos($requestUri, '/bridal') === 0
+            || strpos($requestUri, '/jewellery') === 0
+            || strpos($requestUri, '/collections') === 0);
+
+        $showcaseHtml = '';
+        if ($requestUri === '/contact') {
+            $schemas[] = [
+                '@context' => 'https://schema.org',
+                '@type' => 'ContactPage',
+                'name' => $matched['h1'],
+                'description' => $matched['desc'],
+                'url' => $canonicalUrl,
+                'mainEntity' => ['@id' => $SITE_ORIGIN . '/#business'],
             ];
+            $showcaseHtml = '<section style="margin:24px 0 32px;padding:20px;background:#141414;border:1px solid #262626;border-radius:10px;font-size:14px;line-height:1.8;color:#E0D8C8;">'
+                . '<h2 style="font-family:Cinzel,serif;font-size:20px;color:#FAF6F0;margin:0 0 10px;">Vile Parle East Showroom Details</h2>'
+                . '<p style="margin:0 0 6px;"><strong>Address:</strong> Shyamkamal Building B/1, Office No. 104, 1st Floor, Agarwal Market, Vile Parle East, Mumbai 400057</p>'
+                . '<p style="margin:0 0 6px;"><strong>Hours:</strong> Tuesday – Sunday: 11:00 AM – 8:00 PM IST · Closed Mondays</p>'
+                . '<p style="margin:0;"><strong>Call / WhatsApp:</strong> <a href="tel:+917400413163" style="color:#C9A96E;">+91 74004 13163</a> · <a href="https://wa.me/917400413163" style="color:#C9A96E;">Chat on WhatsApp</a> · Email: support@srishringarr.com</p>'
+                . '</section>';
+        } elseif ($requestUri === '/blogs') {
+            $blogPostsSchema = [];
+            $blogCardsHtml = '';
+            if (ss_bootstrap_api(ss_find_api_dir()) && !empty($GLOBALS['con'])) {
+                $conB = $GLOBALS['con'];
+                @mysqli_set_charset($conB, 'utf8mb4');
+                $bRes = @mysqli_query($conB, "SELECT id, title, content, image, link, created_at FROM blogs WHERE isPublished = 1 AND status = 1 ORDER BY id DESC LIMIT 12");
+                if ($bRes) {
+                    while ($br = mysqli_fetch_assoc($bRes)) {
+                        $bid = (int)$br['id'];
+                        $bTit = trim((string)($br['title'] ?? ''));
+                        $bLink = trim((string)($br['link'] ?? ''));
+                        $bBase = ($bLink !== '' && strpos($bLink, 'http') !== 0) ? trim($bLink, '/') : ss_slugify($bTit);
+                        if ($bBase === '') $bBase = 'article';
+                        $bUrl = $SITE_ORIGIN . '/blogs/' . $bBase . '-' . $bid;
+                        $bPlain = ss_clean_text((string)($br['content'] ?? ''), 150);
+                        $bImgRaw = trim((string)($br['image'] ?? ''));
+                        $bImgUrl = $bImgRaw !== '' ? ss_normalize_image_url($bImgRaw, $SITE_ORIGIN) : ($SITE_ORIGIN . '/banners/rental-collection.jpg');
+                        $blogPostsSchema[] = [
+                            '@type' => 'BlogPosting',
+                            'headline' => $bTit,
+                            'url' => $bUrl,
+                            'image' => $bImgUrl,
+                            'description' => $bPlain,
+                        ];
+                        $blogCardsHtml .= '<article style="background:#141414;border:1px solid #262626;border-radius:8px;overflow:hidden;padding:12px;">'
+                            . '<a href="' . htmlspecialchars($bUrl, ENT_QUOTES, 'UTF-8') . '" style="color:inherit;text-decoration:none;">'
+                            . '<img src="' . htmlspecialchars($bImgUrl, ENT_QUOTES, 'UTF-8') . '" alt="' . htmlspecialchars($bTit, ENT_QUOTES, 'UTF-8') . '" loading="lazy" width="400" height="240" style="width:100%;height:170px;object-fit:cover;border-radius:4px;" />'
+                            . '<h2 style="font-size:15px;color:#FAF6F0;margin:10px 0 6px;">' . htmlspecialchars($bTit, ENT_QUOTES, 'UTF-8') . '</h2>'
+                            . '<p style="font-size:12px;color:#BDB4A5;margin:0;line-height:1.5;">' . htmlspecialchars($bPlain, ENT_QUOTES, 'UTF-8') . '</p>'
+                            . '</a></article>';
+                    }
+                }
+            }
+            $blogSchema = [
+                '@context' => 'https://schema.org',
+                '@type' => 'Blog',
+                'name' => $matched['h1'],
+                'description' => $matched['desc'],
+                'url' => $canonicalUrl,
+                'publisher' => ['@type' => 'Organization', 'name' => 'Sri Shringarr'],
+            ];
+            if (!empty($blogPostsSchema)) {
+                $blogSchema['blogPost'] = $blogPostsSchema;
+            }
+            $schemas[] = $blogSchema;
+            if ($blogCardsHtml !== '') {
+                $showcaseHtml = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px;margin:28px 0 24px;">' . $blogCardsHtml . '</div>';
+            }
+        } elseif ($requestUri === '/about') {
+            $schemas[] = [
+                '@context' => 'https://schema.org',
+                '@type' => 'AboutPage',
+                'name' => $matched['h1'],
+                'description' => $matched['desc'],
+                'url' => $canonicalUrl,
+                'mainEntity' => ['@id' => $SITE_ORIGIN . '/#business'],
+            ];
+        } elseif (!$isCollectionRoute) {
+            $schemas[] = [
+                '@context' => 'https://schema.org',
+                '@type' => 'WebPage',
+                'name' => $matched['h1'],
+                'description' => $matched['desc'],
+                'url' => $canonicalUrl,
+            ];
+            if ($requestUri === '/testimonials') {
+                $showcaseHtml = '<section style="margin:24px 0;padding:20px;background:#141414;border:1px solid #262626;border-radius:10px;color:#E0D8C8;">'
+                    . '<p style="font-size:15px;color:#C9A96E;margin:0 0 8px;"><strong>Rated 4.7 ★ on Google · 328 Verified Client Reviews</strong></p>'
+                    . '<p style="font-size:14px;line-height:1.7;margin:0;">Read real feedback from Mumbai and pan-India brides who rented or purchased bridal lehengas, reception gowns, and Kundan, Polki &amp; American Diamond jewellery from Flyrobe | Sri Shringarr Fashion Studio.</p>'
+                    . '</section>';
+            }
+        } else {
+            $showcaseData = ss_build_category_showcase($requestUri, $SITE_ORIGIN);
+            $showcaseHtml = $showcaseData['html'] ?? '';
+            $collectionImages = $showcaseData['images'] ?? [];
+            if (!in_array($imageUrl, $collectionImages, true)) {
+                array_unshift($collectionImages, $imageUrl);
+            }
+
+            $collectionSchema = [
+                '@context' => 'https://schema.org',
+                '@type' => 'CollectionPage',
+                'name' => $matched['h1'],
+                'description' => $matched['desc'],
+                'url' => $canonicalUrl,
+                'image' => array_slice($collectionImages, 0, 5),
+                'primaryImageOfPage' => [
+                    '@type' => 'ImageObject',
+                    'url' => $collectionImages[0] ?? $imageUrl,
+                ],
+            ];
+            if (!empty($showcaseData['list_items'])) {
+                $collectionSchema['mainEntity'] = [
+                    '@type' => 'ItemList',
+                    'numberOfItems' => count($showcaseData['list_items']),
+                    'itemListElement' => $showcaseData['list_items'],
+                ];
+            }
+            $schemas[] = $collectionSchema;
         }
-        $schemas[] = $collectionSchema;
         $schemas[] = $orgSchema;
 
         $liveCopySection = '';
@@ -1078,10 +1409,38 @@ elseif ($requestUri !== '/') {
             $liveCopySection .= '<section style="margin:24px 0 0;padding-top:20px;border-top:1px solid #262626;"><h2 style="font-family:Cinzel,serif;font-size:20px;color:#FAF6F0;margin:0 0 14px;">Frequently Asked Questions</h2>' . $faqItemsHtml . '</section>';
         }
 
+        // Default FAQ schema on /faq when DB has no custom FAQs yet
+        if ($requestUri === '/faq' && (!$liveSeo || empty($liveSeo['faqs']))) {
+            $defaultFaqs = [
+                ['question' => 'What are Sri Shringarr studio timings? Are you open on Mondays?', 'answer' => 'Our Vile Parle East, Mumbai showroom is open Tuesday to Sunday from 11:00 AM to 8:00 PM IST. We are closed every Monday.'],
+                ['question' => 'How does bridal outfit & jewellery rental work?', 'answer' => 'Standard rental is 3 days (3, 4, 5, 6, or 7-day options available) with custom fitting alterations, steam sanitization, and a refundable security deposit.'],
+                ['question' => 'Can I buy outfits and jewellery instead of renting?', 'answer' => 'Yes! Many bridal lehengas, evening gowns, and Kundan, Polki & American Diamond jewellery pieces are available to both Rent and Buy.'],
+                ['question' => 'Do you deliver outside Mumbai?', 'answer' => 'Yes. Outstation brides can book video call styling via WhatsApp (+91 74004 13163) and receive pan-India courier delivery in 2–3 business days after dispatch.'],
+            ];
+            $schemas[] = [
+                '@context' => 'https://schema.org',
+                '@type' => 'FAQPage',
+                'mainEntity' => array_map(static fn($fq) => [
+                    '@type' => 'Question',
+                    'name' => $fq['question'],
+                    'acceptedAnswer' => ['@type' => 'Answer', 'text' => $fq['answer']],
+                ], $defaultFaqs),
+            ];
+            $faqHtmlDefault = '<section style="margin:24px 0 0;padding-top:20px;border-top:1px solid #262626;">';
+            foreach ($defaultFaqs as $fq) {
+                $faqHtmlDefault .= '<div style="margin-bottom:14px;"><h2 style="font-size:16px;color:#FAF6F0;margin:0 0 4px;">' . htmlspecialchars($fq['question'], ENT_QUOTES, 'UTF-8') . '</h2><p style="font-size:14px;color:#BDB4A5;margin:0;">' . htmlspecialchars($fq['answer'], ENT_QUOTES, 'UTF-8') . '</p></div>';
+            }
+            $faqHtmlDefault .= '</section>';
+            $liveCopySection .= $faqHtmlDefault;
+        }
+
+        // Expose multilingual Hindi/Marathi/Gujarati seo_meta keywords visibly (never keyword stuffing)
+        $liveCopySection .= ss_render_multilingual_section($keywords);
+
         $ssrBodyHtml = '<main style="max-width:1120px;margin:0 auto;padding:112px 20px 64px;color:#FAF6F0;background:#0A0A0A;">'
             . '<h1 style="font-family:Cinzel,serif;font-size:clamp(26px,3.5vw,40px);margin:0 0 14px 0;">' . htmlspecialchars($matched['h1'], ENT_QUOTES, 'UTF-8') . '</h1>'
             . '<p style="font-size:15px;line-height:1.7;color:#E0D8C8;max-width:720px;">' . htmlspecialchars($matched['desc'], ENT_QUOTES, 'UTF-8') . '</p>'
-            . ($showcaseData['html'] ?? '')
+            . $showcaseHtml
             . $liveCopySection
             . '</main>';
     } elseif (!$isValidRoute) {
@@ -1098,6 +1457,20 @@ elseif ($requestUri !== '/') {
             . '<h1 style="font-family:Cinzel,serif;font-size:30px;margin:0;">Sri Shringarr</h1>'
             . '</main>';
     }
+} elseif ($requestUri === '/') {
+    $schemas[] = $orgSchema;
+    $schemas[] = [
+        '@context' => 'https://schema.org',
+        '@type' => 'WebSite',
+        '@id' => $SITE_ORIGIN . '/#website',
+        'url' => $SITE_ORIGIN . '/',
+        'name' => 'Sri Shringarr',
+        'potentialAction' => [
+            '@type' => 'SearchAction',
+            'target' => $SITE_ORIGIN . '/shop?search={search_term_string}',
+            'query-input' => 'required name=search_term_string',
+        ],
+    ];
 }
 
 // ── 4. SERVE BUILT index.html WITH CLEAN SEO INJECTION ───────────────────────
